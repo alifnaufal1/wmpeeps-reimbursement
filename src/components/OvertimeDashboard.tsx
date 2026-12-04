@@ -1,0 +1,867 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Clock,
+  Download,
+  Eye,
+  FileDown,
+  FilePlus2,
+  Search,
+  Users,
+} from 'lucide-react';
+import {
+  OvertimeRecord,
+  WhitelistUser,
+} from '../types/reimbursement';
+import {
+  exportOvertimesToCsv,
+  formatDateId,
+  formatDurationId,
+  formatHoursDecimal,
+} from '../utils/formatters';
+import { downloadOvertimePdf } from '../utils/pdfExport';
+import { PaginationBar } from './PaginationBar';
+import { AdminApprovalCell, OvertimeOverallStatusText } from './StatusText';
+
+interface OvertimeDashboardProps {
+  mode: 'employee' | 'supervisor' | 'hr';
+  overtimes: OvertimeRecord[];
+  users?: WhitelistUser[];
+  currentUserEmail: string;
+  scriptUrl: string;
+  hrName: string;
+  isLoading: boolean;
+  onOpenNewOvertime?: () => void;
+  onInspectOvertime: (overtime: OvertimeRecord) => void;
+}
+
+type OvertimeFilter =
+  | 'ALL'
+  | 'NEEDS_MY_ACTION'
+  | 'Menunggu'
+  | 'Menunggu Atasan'
+  | 'Menunggu HR'
+  | 'Disetujui'
+  | 'REJECTED_ANY';
+
+function formatMonthLabelId(ym: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!match) return ym;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+  return new Intl.DateTimeFormat('id-ID', {
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
+}
+
+export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
+  mode,
+  overtimes,
+  users = [],
+  currentUserEmail,
+  scriptUrl,
+  hrName,
+  isLoading,
+  onOpenNewOvertime,
+  onInspectOvertime,
+}) => {
+  const userByEmail = useMemo(() => {
+    const map = new Map<string, WhitelistUser>();
+    users.forEach((u) => map.set(u.email.toLowerCase(), u));
+    return map;
+  }, [users]);
+
+  const [viewMode, setViewMode] = useState<'list' | 'recap'>('list');
+  const [filter, setFilter] = useState<OvertimeFilter>(
+    mode === 'supervisor' || mode === 'hr' ? 'NEEDS_MY_ACTION' : 'ALL'
+  );
+  const [monthFilter, setMonthFilter] = useState<string>('ALL');
+  const [employeeFilter, setEmployeeFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFilter(
+      mode === 'supervisor' || mode === 'hr' ? 'NEEDS_MY_ACTION' : 'ALL'
+    );
+    setViewMode('list');
+    setEmployeeFilter('ALL');
+  }, [mode]);
+
+  const normalizedCurrent = currentUserEmail.toLowerCase().trim();
+
+  const needsMyAction = (o: OvertimeRecord): boolean => {
+    if (
+      o.overallStatus === 'Disetujui' ||
+      o.overallStatus === 'Ditolak Atasan' ||
+      o.overallStatus === 'Ditolak HR'
+    ) {
+      return false;
+    }
+    const profile = userByEmail.get(o.employeeEmail.toLowerCase());
+    const supEmail = (
+      o.supervisorEmail ||
+      profile?.supervisorEmail ||
+      ''
+    )
+      .toLowerCase()
+      .trim();
+    const hasSup = Boolean(
+      supEmail && supEmail !== o.employeeEmail.toLowerCase().trim()
+    );
+    if (mode === 'supervisor') {
+      return (
+        Boolean(normalizedCurrent) &&
+        hasSup &&
+        supEmail === normalizedCurrent &&
+        o.statusSupervisor === 'PENDING'
+      );
+    }
+    if (mode === 'hr') {
+      return (
+        o.statusHr === 'PENDING' &&
+        (!hasSup || o.statusSupervisor === 'PENDING')
+      );
+    }
+    return false;
+  };
+
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>();
+    overtimes.forEach((o) => {
+      if (o.overtimeDate && /^\d{4}-\d{2}/.test(o.overtimeDate)) {
+        set.add(o.overtimeDate.slice(0, 7));
+      }
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [overtimes]);
+
+  const employeeOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    overtimes.forEach((o) => {
+      const email = o.employeeEmail.toLowerCase();
+      if (!email) return;
+      const profile = userByEmail.get(email);
+      map.set(email, profile?.fullName || o.employeeName || email);
+    });
+    return Array.from(map.entries())
+      .map(([email, name]) => ({ email, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [overtimes, userByEmail]);
+
+  const monthAndEmployeeScoped = useMemo(() => {
+    return overtimes.filter((o) => {
+      if (monthFilter !== 'ALL' && !o.overtimeDate.startsWith(monthFilter)) {
+        return false;
+      }
+      if (
+        employeeFilter !== 'ALL' &&
+        o.employeeEmail.toLowerCase() !== employeeFilter
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [overtimes, monthFilter, employeeFilter]);
+
+  const metrics = useMemo(() => {
+    const myQueue = monthAndEmployeeScoped.filter(needsMyAction);
+    const waitingNext = monthAndEmployeeScoped.filter((o) =>
+      mode === 'hr'
+        ? o.overallStatus === 'Menunggu Atasan'
+        : o.statusSupervisor === 'PENDING' && o.statusHr === 'APPROVED'
+    );
+    const waitingAny = monthAndEmployeeScoped.filter(
+      (o) =>
+        o.overallStatus === 'Menunggu' ||
+        o.overallStatus === 'Menunggu Atasan' ||
+        o.overallStatus === 'Menunggu HR'
+    );
+    const approved = monthAndEmployeeScoped.filter(
+      (o) => o.overallStatus === 'Disetujui'
+    );
+    const approvedMinutes = approved.reduce(
+      (sum, o) => sum + (o.durationMinutes || 0),
+      0
+    );
+    const rejected = monthAndEmployeeScoped.filter(
+      (o) =>
+        o.overallStatus === 'Ditolak Atasan' ||
+        o.overallStatus === 'Ditolak HR'
+    );
+    return {
+      totalCount: monthAndEmployeeScoped.length,
+      myQueueCount: myQueue.length,
+      waitingNextCount: waitingNext.length,
+      waitingAnyCount: waitingAny.length,
+      approvedCount: approved.length,
+      approvedMinutes,
+      rejectedCount: rejected.length,
+    };
+  }, [monthAndEmployeeScoped, mode, normalizedCurrent, userByEmail]);
+
+  const filteredOvertimes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return monthAndEmployeeScoped.filter((o) => {
+      if (filter === 'NEEDS_MY_ACTION' && !needsMyAction(o)) return false;
+      if (
+        filter === 'REJECTED_ANY' &&
+        o.overallStatus !== 'Ditolak Atasan' &&
+        o.overallStatus !== 'Ditolak HR'
+      ) {
+        return false;
+      }
+      if (
+        filter !== 'ALL' &&
+        filter !== 'NEEDS_MY_ACTION' &&
+        filter !== 'REJECTED_ANY' &&
+        o.overallStatus !== filter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const profile = userByEmail.get(o.employeeEmail.toLowerCase());
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.employeeName.toLowerCase().includes(q) ||
+        o.employeeEmail.toLowerCase().includes(q) ||
+        o.reason.toLowerCase().includes(q) ||
+        o.supervisorEmail.toLowerCase().includes(q) ||
+        Boolean(profile?.organization.toLowerCase().includes(q)) ||
+        Boolean(profile?.jobPosition.toLowerCase().includes(q)) ||
+        Boolean(profile?.branchName.toLowerCase().includes(q))
+      );
+    });
+  }, [monthAndEmployeeScoped, filter, searchQuery, userByEmail, mode]);
+
+  const employeeRecap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        email: string;
+        name: string;
+        meta: string;
+        totalSubmissions: number;
+        approvedCount: number;
+        pendingCount: number;
+        rejectedCount: number;
+        approvedMinutes: number;
+      }
+    >();
+
+    monthAndEmployeeScoped.forEach((o) => {
+      const email = o.employeeEmail.toLowerCase();
+      const profile = userByEmail.get(email);
+      const existing = map.get(email) || {
+        email,
+        name: profile?.fullName || o.employeeName || email,
+        meta: profile
+          ? [profile.jobPosition, profile.organization, profile.branchName]
+              .filter(Boolean)
+              .join(' · ')
+          : '',
+        totalSubmissions: 0,
+        approvedCount: 0,
+        pendingCount: 0,
+        rejectedCount: 0,
+        approvedMinutes: 0,
+      };
+      existing.totalSubmissions += 1;
+      if (o.overallStatus === 'Disetujui') {
+        existing.approvedCount += 1;
+        existing.approvedMinutes += o.durationMinutes || 0;
+      } else if (
+        o.overallStatus === 'Ditolak Atasan' ||
+        o.overallStatus === 'Ditolak HR'
+      ) {
+        existing.rejectedCount += 1;
+      } else {
+        existing.pendingCount += 1;
+      }
+      map.set(email, existing);
+    });
+
+    const q = searchQuery.trim().toLowerCase();
+    return Array.from(map.values())
+      .filter(
+        (item) =>
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          item.email.toLowerCase().includes(q) ||
+          item.meta.toLowerCase().includes(q)
+      )
+      .sort((a, b) => b.approvedMinutes - a.approvedMinutes || a.name.localeCompare(b.name));
+  }, [monthAndEmployeeScoped, userByEmail, searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filter, monthFilter, employeeFilter, searchQuery, pageSize, viewMode]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredOvertimes.length / pageSize)
+  );
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedOvertimes = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredOvertimes.slice(start, start + pageSize);
+  }, [filteredOvertimes, safePage, pageSize]);
+
+  const handleDownloadPdf = async (
+    overtime: OvertimeRecord,
+    profile?: WhitelistUser
+  ) => {
+    setDownloadingPdfId(overtime.id);
+    try {
+      const supProfile = overtime.supervisorEmail
+        ? userByEmail.get(overtime.supervisorEmail.toLowerCase())
+        : undefined;
+      await downloadOvertimePdf({
+        overtime,
+        employeeProfile: profile || null,
+        supervisorName: supProfile?.fullName || overtime.supervisorEmail,
+        hrName,
+        scriptUrl,
+      });
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
+
+  const filterButtons: Array<{ value: OvertimeFilter; label: string }> = [
+    ...(mode === 'supervisor' || mode === 'hr'
+      ? [
+          {
+            value: 'NEEDS_MY_ACTION' as OvertimeFilter,
+            label: 'Perlu Tindakan Saya',
+          },
+        ]
+      : []),
+    { value: 'ALL', label: 'Semua' },
+    { value: 'Menunggu', label: 'Menunggu' },
+    { value: 'Menunggu Atasan', label: 'Menunggu Atasan' },
+    { value: 'Menunggu HR', label: 'Menunggu HR' },
+    { value: 'Disetujui', label: 'Disetujui' },
+    { value: 'REJECTED_ANY', label: 'Ditolak' },
+  ];
+
+  const showEmployeeCol = mode === 'supervisor' || mode === 'hr';
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {mode === 'employee' ? (
+          <>
+            <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+              <p className="text-xs font-medium text-slate-500">
+                Total Pengajuan Saya
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-bold text-[#0a172e] tabular-nums">
+                {metrics.totalCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {monthFilter === 'ALL'
+                  ? 'Semua periode akun Anda'
+                  : formatMonthLabelId(monthFilter)}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+              <p className="text-xs font-medium text-slate-500">
+                Menunggu Persetujuan
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-bold text-[#ef8423] tabular-nums">
+                {metrics.waitingAnyCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Penentu akhir: Atasan Langsung
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div
+              className={`rounded-lg border px-5 py-4 ${
+                metrics.myQueueCount > 0
+                  ? 'border-[#ef8423]/45 bg-[#fde7c2]/55'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <p className="text-xs font-medium text-[#272422]">
+                {mode === 'supervisor'
+                  ? 'Antrean Atasan (Anda)'
+                  : `Antrean HR (${hrName})`}
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-bold text-[#ef8423] tabular-nums">
+                {metrics.myQueueCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-600">
+                {mode === 'hr'
+                  ? 'Menunggu tinjauan HR'
+                  : 'Menunggu keputusan Anda'}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+              <p className="text-xs font-medium text-slate-500">
+                {mode === 'hr'
+                  ? 'Menunggu Keputusan Atasan'
+                  : 'Sudah Disetujui HR'}
+              </p>
+              <p className="mt-1.5 font-mono text-2xl font-bold text-[#033367] tabular-nums">
+                {metrics.waitingNextCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {mode === 'hr'
+                  ? 'Sudah ditinjau HR, belum beres'
+                  : 'Menunggu keputusan final Anda'}
+              </p>
+            </div>
+          </>
+        )}
+
+        <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+          <p className="text-xs font-medium text-slate-500">
+            Total Jam Disetujui
+          </p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-[#16A34A] tabular-nums">
+            {formatDurationId(metrics.approvedMinutes)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+            {formatHoursDecimal(metrics.approvedMinutes)} · {metrics.approvedCount}{' '}
+            pengajuan selesai
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+          <p className="text-xs font-medium text-slate-500">Ditolak</p>
+          <p className="mt-1.5 font-mono text-2xl font-bold text-[#DC2626] tabular-nums">
+            {metrics.rejectedCount}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {metrics.rejectedCount > 0
+              ? 'Tercatat di riwayat pengajuan'
+              : 'Tidak ada pengajuan ditolak'}
+          </p>
+        </div>
+      </div>
+
+      {/* Main Card */}
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            {viewMode === 'list' ? (
+              <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
+                {filterButtons.map((btn) => (
+                  <button
+                    key={btn.value}
+                    type="button"
+                    onClick={() => setFilter(btn.value)}
+                    className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      filter === btn.value
+                        ? 'bg-[#033367] text-white'
+                        : 'text-[#272422] hover:bg-white'
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#0a172e]">
+                <Users className="h-4 w-4 text-[#ef8423]" />
+                <span>
+                  Rekap Akumulasi Jam Overtime Disetujui per Karyawan
+                  {monthFilter !== 'ALL'
+                    ? ` — ${formatMonthLabelId(monthFilter)}`
+                    : ''}
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {showEmployeeCol && (
+                <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    className={`rounded px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      viewMode === 'list'
+                        ? 'bg-white text-[#0a172e] shadow-xs'
+                        : 'text-slate-600 hover:text-[#0a172e]'
+                    }`}
+                  >
+                    Daftar Pengajuan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('recap')}
+                    className={`rounded px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      viewMode === 'recap'
+                        ? 'bg-white text-[#0a172e] shadow-xs'
+                        : 'text-slate-600 hover:text-[#0a172e]'
+                    }`}
+                  >
+                    Rekap Jam Karyawan
+                  </button>
+                </div>
+              )}
+
+              <select
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                aria-label="Filter bulan overtime"
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
+              >
+                <option value="ALL">Semua Bulan</option>
+                {monthOptions.map((ym) => (
+                  <option key={ym} value={ym}>
+                    {formatMonthLabelId(ym)}
+                  </option>
+                ))}
+              </select>
+
+              {showEmployeeCol && employeeOptions.length > 1 && viewMode === 'list' && (
+                <select
+                  value={employeeFilter}
+                  onChange={(e) => setEmployeeFilter(e.target.value)}
+                  aria-label="Filter karyawan"
+                  className="max-w-[200px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                >
+                  <option value="ALL">Semua Karyawan</option>
+                  {employeeOptions.map((emp) => (
+                    <option key={emp.email} value={emp.email}>
+                      {emp.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div className="relative flex-1 sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    showEmployeeCol
+                      ? 'Cari nama, divisi, ID, atau alasan...'
+                      : 'Cari ID atau pekerjaan overtime...'
+                  }
+                  className="w-full rounded-md border border-slate-300 pl-9 pr-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
+
+              {showEmployeeCol && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportOvertimesToCsv(filteredOvertimes, hrName, users)
+                  }
+                  disabled={filteredOvertimes.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Ekspor CSV</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3, 4].map((row) => (
+              <div
+                key={row}
+                className="h-11 w-full animate-pulse rounded bg-slate-100"
+              />
+            ))}
+          </div>
+        ) : viewMode === 'recap' && showEmployeeCol ? (
+          employeeRecap.length === 0 ? (
+            <div className="px-6 py-14 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#0a172e]">
+                Belum ada data rekap overtime untuk filter ini
+              </p>
+              <p className="text-xs text-slate-500">
+                Ubah pilihan bulan atau kata kunci pencarian untuk melihat rekap karyawan.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                    <th className="px-5 py-3 whitespace-nowrap">Karyawan</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">
+                      Total Pengajuan
+                    </th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">
+                      Menunggu
+                    </th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">
+                      Disetujui
+                    </th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">
+                      Ditolak
+                    </th>
+                    <th className="px-5 py-3 text-right whitespace-nowrap">
+                      Total Jam Disetujui
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-xs">
+                  {employeeRecap.map((item) => (
+                    <tr
+                      key={item.email}
+                      className="transition-colors hover:bg-slate-50/80"
+                    >
+                      <td className="px-5 py-3">
+                        <p className="font-semibold text-[#0a172e]">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {item.email}
+                        </p>
+                        {item.meta && (
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {item.meta}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#0a172e]">
+                        {item.totalSubmissions}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#D97706]">
+                        {item.pendingCount}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#16A34A]">
+                        {item.approvedCount}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#DC2626]">
+                        {item.rejectedCount}
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <p className="font-mono font-bold text-[#0a172e] tabular-nums">
+                          {formatDurationId(item.approvedMinutes)}
+                        </p>
+                        <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                          {formatHoursDecimal(item.approvedMinutes)}
+                        </p>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : filteredOvertimes.length === 0 ? (
+          <div className="px-6 py-14 text-center space-y-3">
+            <Clock className="mx-auto h-9 w-9 text-slate-300" />
+            <p className="text-sm font-semibold text-[#0a172e]">
+              {overtimes.length === 0
+                ? mode === 'employee'
+                  ? 'Belum ada riwayat pengajuan overtime'
+                  : 'Belum ada pengajuan overtime yang masuk'
+                : 'Tidak ada pengajuan overtime pada kategori ini'}
+            </p>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              {overtimes.length === 0 && mode === 'employee'
+                ? 'Catat jam lembur Anda dengan memilih tanggal, jam mulai, jam selesai, dan mengunggah bukti pendukung.'
+                : 'Coba ubah filter status, bulan, atau kata kunci pencarian.'}
+            </p>
+            {overtimes.length === 0 &&
+              mode === 'employee' &&
+              onOpenNewOvertime && (
+                <button
+                  type="button"
+                  onClick={onOpenNewOvertime}
+                  className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318]"
+                >
+                  <FilePlus2 className="h-3.5 w-3.5" />
+                  <span>Ajukan Overtime Pertama</span>
+                </button>
+              )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                  <th className="px-5 py-3 whitespace-nowrap">
+                    ID & Waktu Lembur
+                  </th>
+                  {showEmployeeCol && (
+                    <th className="px-4 py-3 whitespace-nowrap">Karyawan</th>
+                  )}
+                  <th className="px-4 py-3 text-right whitespace-nowrap">
+                    Durasi
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    Alasan / Pekerjaan
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">Atasan</th>
+                  <th className="px-4 py-3 whitespace-nowrap">HR ({hrName})</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
+                  <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-xs">
+                {paginatedOvertimes.map((overtime) => {
+                  const profile = userByEmail.get(
+                    overtime.employeeEmail.toLowerCase()
+                  );
+                  const hrMeta = profile
+                    ? [
+                        profile.jobPosition,
+                        profile.organization,
+                        profile.branchName,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : '';
+                  const supProfile = overtime.supervisorEmail
+                    ? userByEmail.get(overtime.supervisorEmail.toLowerCase())
+                    : undefined;
+                  const actionNeeded = needsMyAction(overtime);
+
+                  return (
+                    <tr
+                      key={overtime.id}
+                      className="transition-colors hover:bg-slate-50/80"
+                    >
+                      <td className="px-5 py-3 align-top whitespace-nowrap">
+                        <p className="font-mono font-semibold text-[#0a172e]">
+                          {overtime.id}
+                        </p>
+                        <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
+                          {formatDateId(overtime.overtimeDate)}
+                        </p>
+                        <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                          {overtime.startTime} – {overtime.endTime}
+                        </p>
+                      </td>
+
+                      {showEmployeeCol && (
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          <p className="font-semibold text-[#0a172e]">
+                            {profile?.fullName || overtime.employeeName}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {overtime.employeeEmail}
+                          </p>
+                          {hrMeta && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {hrMeta}
+                            </p>
+                          )}
+                        </td>
+                      )}
+
+                      <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                        <p className="font-mono font-semibold text-[#0a172e] tabular-nums">
+                          {formatDurationId(overtime.durationMinutes)}
+                        </p>
+                        <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
+                          {formatHoursDecimal(overtime.durationMinutes)}
+                        </p>
+                      </td>
+
+                      <td className="px-4 py-3 align-top max-w-xs">
+                        <p className="text-[#272422] line-clamp-2">
+                          {overtime.reason}
+                        </p>
+                        {(overtime.overallStatus === 'Ditolak Atasan' ||
+                          overtime.overallStatus === 'Ditolak HR') &&
+                          (overtime.supervisorNote || overtime.hrNote) && (
+                            <p className="mt-1 text-[11px] text-[#DC2626]">
+                              Alasan ditolak:{' '}
+                              {overtime.hrNote || overtime.supervisorNote}
+                            </p>
+                          )}
+                      </td>
+
+                      <td className="px-4 py-3 align-top">
+                        <AdminApprovalCell
+                          status={overtime.statusSupervisor}
+                          adminLabel={
+                            supProfile?.fullName ||
+                            overtime.supervisorEmail ||
+                            'Atasan'
+                          }
+                        />
+                      </td>
+
+                      <td className="px-4 py-3 align-top">
+                        <AdminApprovalCell
+                          status={overtime.statusHr}
+                          adminLabel={hrName}
+                        />
+                      </td>
+
+                      <td className="px-4 py-3 align-top">
+                        <OvertimeOverallStatusText
+                          status={overtime.overallStatus}
+                        />
+                      </td>
+
+                      <td className="px-5 py-3 align-top text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {showEmployeeCol && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDownloadPdf(overtime, profile)
+                              }
+                              disabled={downloadingPdfId === overtime.id}
+                              title="Unduh laporan overtime sebagai PDF"
+                              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#272422] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                            >
+                              <FileDown className="h-3.5 w-3.5 text-[#033367]" />
+                              <span>
+                                {downloadingPdfId === overtime.id
+                                  ? 'PDF...'
+                                  : 'PDF'}
+                              </span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onInspectOvertime(overtime)}
+                            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                              actionNeeded
+                                ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
+                                : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
+                            }`}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>
+                              {actionNeeded ? 'Tinjau & Bukti' : 'Detail'}
+                            </span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {!isLoading && viewMode === 'list' && filteredOvertimes.length > 0 && (
+          <PaginationBar
+            totalItems={filteredOvertimes.length}
+            currentPage={safePage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
+        )}
+      </div>
+    </div>
+  );
+};

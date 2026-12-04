@@ -1,0 +1,441 @@
+import React, { useEffect, useState } from 'react';
+import { FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
+import {
+  ClaimFormPayload,
+  EXPENSE_CATEGORIES,
+  ExpenseCategory,
+  ReimbursementClaim,
+} from '../types/reimbursement';
+import { formatRupiah } from '../utils/formatters';
+import { ConfirmModal } from './ConfirmModal';
+
+interface ClaimFormModalProps {
+  open: boolean;
+  editingClaim: ReimbursementClaim | null; // non-null when revising a rejected claim
+  admin1Name: string;
+  admin2Name: string;
+  isSubmitting: boolean;
+  onClose: () => void;
+  onSubmit: (payload: ClaimFormPayload, editingClaim: ReimbursementClaim | null) => Promise<void>;
+}
+
+export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
+  open,
+  editingClaim,
+  admin1Name,
+  admin2Name,
+  isSubmitting,
+  onClose,
+  onSubmit,
+}) => {
+  const [expenseDate, setExpenseDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  );
+  const [category, setCategory] = useState<ExpenseCategory>('Transportasi');
+  const [amountInput, setAmountInput] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [reason, setReason] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (editingClaim) {
+      setExpenseDate(
+        editingClaim.expenseDate || new Date().toISOString().slice(0, 10)
+      );
+      setCategory(editingClaim.category || 'Lainnya');
+      setAmountInput(String(editingClaim.amount || ''));
+      setBankName(editingClaim.bankName || '');
+      setBankAccountNumber(editingClaim.bankAccountNumber || '');
+      setReason(editingClaim.reason || '');
+      setFile(null);
+      setLocalPreviewUrl(null);
+      setFormError(null);
+    } else {
+      setExpenseDate(new Date().toISOString().slice(0, 10));
+      setCategory('Transportasi');
+      setAmountInput('');
+      setBankName('');
+      setBankAccountNumber('');
+      setReason('');
+      setFile(null);
+      setLocalPreviewUrl(null);
+      setFormError(null);
+    }
+  }, [open, editingClaim]);
+
+  useEffect(() => {
+    if (!file) {
+      setLocalPreviewUrl(null);
+      return;
+    }
+    if (file.type.startsWith('image/')) {
+      const url = URL.createObjectURL(file);
+      setLocalPreviewUrl(url);
+      return () => URL.revokeObjectURL(url);
+    }
+    setLocalPreviewUrl(null);
+  }, [file]);
+
+  if (!open) return null;
+
+  const parsedAmount = Number(amountInput.replace(/[^\d]/g, '')) || 0;
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0] || null;
+    if (!selected) return;
+    const maxBytes = 8 * 1024 * 1024;
+    if (selected.size > maxBytes) {
+      setFormError('Ukuran file bukti maksimal 8 MB.');
+      return;
+    }
+    setFormError(null);
+    setFile(selected);
+  };
+
+  const handleValidateAndAskConfirm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expenseDate) {
+      setFormError('Tanggal pengeluaran wajib diisi.');
+      return;
+    }
+    if (parsedAmount <= 0) {
+      setFormError('Nominal reimbursement harus lebih besar dari Rp 0.');
+      return;
+    }
+    if (!bankName.trim()) {
+      setFormError('Nama bank wajib diisi.');
+      return;
+    }
+    if (!bankAccountNumber.trim()) {
+      setFormError('Nomor rekening wajib diisi.');
+      return;
+    }
+    if (!reason.trim() || reason.trim().length < 5) {
+      setFormError('Tuliskan alasan reimbursement minimal 5 karakter.');
+      return;
+    }
+    if (!editingClaim && !file) {
+      setFormError('Bukti pengeluaran (gambar atau dokumen PDF) wajib diunggah.');
+      return;
+    }
+    setFormError(null);
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmedSubmit = async () => {
+    setConfirmOpen(false);
+    await onSubmit(
+      {
+        expenseDate,
+        category,
+        amount: parsedAmount,
+        bankName: bankName.trim(),
+        bankAccountNumber: bankAccountNumber.trim(),
+        reason: reason.trim(),
+        file,
+      },
+      editingClaim
+    );
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-40 flex items-center justify-center bg-[#0a172e]/55 p-4 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="claim-form-title"
+      >
+        <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4">
+            <div>
+              <h2
+                id="claim-form-title"
+                className="font-display text-lg font-bold text-[#0a172e]"
+              >
+                Ajukan Reimbursement Baru
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Keputusan akhir persetujuan ditentukan oleh {admin1Name}.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#272422]"
+              aria-label="Tutup form"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleValidateAndAskConfirm} className="p-6 space-y-5">
+            {editingClaim && (editingClaim.admin1Note || editingClaim.admin2Note) && (
+              <div className="rounded-md bg-[#fde7c2] px-4 py-3 text-xs text-[#272422] space-y-1.5">
+                <p className="font-bold text-[#0a172e]">Catatan Penolakan Admin:</p>
+                {editingClaim.statusAdmin1 === 'REJECTED' && editingClaim.admin1Note && (
+                  <p>
+                    <span className="font-semibold">{admin1Name}:</span>{' '}
+                    {editingClaim.admin1Note}
+                  </p>
+                )}
+                {editingClaim.statusAdmin2 === 'REJECTED' && editingClaim.admin2Note && (
+                  <p>
+                    <span className="font-semibold">{admin2Name}:</span>{' '}
+                    {editingClaim.admin2Note}
+                  </p>
+                )}
+                <p className="text-[11px] text-slate-700 pt-1">
+                  Setelah revisi dikirim, status persetujuan akan kembali ditinjau oleh
+                  kedua admin.
+                </p>
+              </div>
+            )}
+
+            {formError && (
+              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#DC2626]">
+                {formError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="expense-date"
+                  className="block text-xs font-semibold text-[#0a172e] mb-1.5"
+                >
+                  Tanggal Pengeluaran
+                </label>
+                <input
+                  id="expense-date"
+                  type="date"
+                  required
+                  value={expenseDate}
+                  onChange={(e) => setExpenseDate(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#272422] tabular-nums focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="expense-category"
+                  className="block text-xs font-semibold text-[#0a172e] mb-1.5"
+                >
+                  Kategori Pengeluaran
+                </label>
+                <select
+                  id="expense-category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
+                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                >
+                  {EXPENSE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="expense-amount"
+                className="block text-xs font-semibold text-[#0a172e] mb-1.5"
+              >
+                Nominal Reimbursement (IDR)
+              </label>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-500">
+                  Rp
+                </span>
+                <input
+                  id="expense-amount"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={amountInput}
+                  onChange={(e) =>
+                    setAmountInput(e.target.value.replace(/[^\d]/g, ''))
+                  }
+                  placeholder="150000"
+                  className="w-full rounded-md border border-slate-300 pl-10 pr-3 py-2 text-sm font-mono tabular-nums text-[#0a172e] focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
+              {parsedAmount > 0 && (
+                <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                  Terbaca: {formatRupiah(parsedAmount)}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="bank-name"
+                  className="block text-xs font-semibold text-[#0a172e] mb-1.5"
+                >
+                  Nama Bank
+                </label>
+                <input
+                  id="bank-name"
+                  type="text"
+                  required
+                  value={bankName}
+                  onChange={(e) => setBankName(e.target.value)}
+                  placeholder="Contoh: BCA / Mandiri / BRI"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="bank-account-number"
+                  className="block text-xs font-semibold text-[#0a172e] mb-1.5"
+                >
+                  No. Rekening
+                </label>
+                <input
+                  id="bank-account-number"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={bankAccountNumber}
+                  onChange={(e) => setBankAccountNumber(e.target.value)}
+                  placeholder="Contoh: 1234567890"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums text-[#0a172e] focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="expense-reason"
+                className="block text-xs font-semibold text-[#0a172e] mb-1.5"
+              >
+                Alasan Reimbursement
+              </label>
+              <textarea
+                id="expense-reason"
+                rows={3}
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Contoh: Biaya transportasi Grab & tol kunjungan klien PT Nusantara di Jakarta Selatan"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-[#272422] focus:border-[#ef8423] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0a172e] mb-1.5">
+                Upload Bukti (Gambar / Dokumen PDF)
+              </label>
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-4 py-5 text-center transition-colors hover:border-[#ef8423] hover:bg-[#fde7c2]/20">
+                <Upload className="h-5 w-5 text-[#033367] mb-2" />
+                <span className="text-xs font-semibold text-[#0a172e]">
+                  {file
+                    ? file.name
+                    : editingClaim
+                    ? `Ganti bukti (saat ini: ${editingClaim.receiptName})`
+                    : 'Pilih foto struk atau dokumen PDF'}
+                </span>
+                <span className="text-[11px] text-slate-500 mt-1">
+                  JPG, PNG, WebP, PDF, atau DOC/DOCX — Maks. 8 MB
+                </span>
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx"
+                  onChange={handleFileChange}
+                  className="sr-only"
+                />
+              </label>
+
+              {file && (
+                <div className="mt-3 flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {file.type.startsWith('image/') ? (
+                      <ImageIcon className="h-4 w-4 shrink-0 text-[#033367]" />
+                    ) : (
+                      <FileText className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                    )}
+                    <span className="truncate text-xs font-medium text-[#272422]">
+                      {file.name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFile(null)}
+                    className="text-xs font-medium text-[#DC2626] hover:underline shrink-0 ml-3"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              )}
+
+              {localPreviewUrl && (
+                <div className="mt-3 overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                  <img
+                    src={localPreviewUrl}
+                    alt="Pratinjau bukti pengeluaran"
+                    className="max-h-52 w-full object-contain"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSubmitting}
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#272422] hover:bg-slate-50 whitespace-nowrap"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="rounded-md bg-[#ef8423] px-5 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
+              >
+                {isSubmitting
+                  ? 'Mengunggah...'
+                  : editingClaim
+                  ? 'Kirim Revisi'
+                  : 'Kirim Pengajuan'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title="Konfirmasi Pengajuan Reimbursement"
+        description={`Bukti akan diunggah ke Google Drive dan pengajuan dicatat ke Google Spreadsheet untuk ditinjau oleh ${admin1Name} dan ${admin2Name}.`}
+        details={[
+          { label: 'Tanggal Pengeluaran', value: expenseDate },
+          { label: 'Kategori', value: category },
+          { label: 'Nominal', value: formatRupiah(parsedAmount) },
+          {
+            label: 'Rekening Pencairan',
+            value: `${bankName.trim()} · ${bankAccountNumber.trim()}`,
+          },
+          {
+            label: 'File Bukti',
+            value: file ? file.name : editingClaim?.receiptName || '-',
+          },
+        ]}
+        confirmLabel={editingClaim ? 'Ya, Kirim Revisi' : 'Ya, Kirim Pengajuan'}
+        isLoading={isSubmitting}
+        onConfirm={handleConfirmedSubmit}
+        onCancel={() => setConfirmOpen(false)}
+      />
+    </>
+  );
+};

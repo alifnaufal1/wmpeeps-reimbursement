@@ -1,0 +1,1564 @@
+import { ACTIVE_FIREBASE_CONFIG } from '../services/firebaseAuth';
+
+export function buildAppsScriptCode(): string {
+  return `/**
+ * ============================================================================
+ * WM.PEEPS REIMBURSEMENT & OVERTIME — GOOGLE APPS SCRIPT BACKEND (Kode.gs)
+ * ============================================================================
+ * Cara Pemasangan (1 Kali Setup):
+ * 1. Buat Google Spreadsheet baru (atau buka Spreadsheet yang sudah ada).
+ * 2. Klik menu Extensions -> Apps Script.
+ * 3. Hapus isi editor bawaan, tempel seluruh isi file Kode.gs ini, lalu Save.
+ * 4. Pilih fungsi "setupSpreadsheet" di toolbar atas -> klik Run (izinkan akses).
+ *    Fungsi ini otomatis membuat tab Reimbursements, Overtimes, Users, Config & folder Drive.
+ * 5. Klik Deploy -> New deployment -> pilih Type: Web app:
+ *    - Description   : WM.PEEPS Backend
+ *    - Execute as    : Me (email Anda / pemilik Spreadsheet)
+ *    - Who has access: Anyone (akses tetap dikunci oleh verifikasi token Google!)
+ * 6. Salin Web App URL (berakhiran /exec) dan tempel ke aplikasi web WM.PEEPS.
+ * 7. Bulking data HR: langsung tempel tabel HR ke tab "Users" dengan kolom:
+ *    Full Name | Organization | Job Position | Job Level | Email | Branch Name
+ *    (kolom opsional Role, Active & Supervisor Email otomatis menyesuaikan).
+ * ============================================================================
+ */
+
+const APP_DEFAULTS = {
+  FIREBASE_API_KEY:
+    PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') ||
+    '${ACTIVE_FIREBASE_CONFIG.apiKey}',
+  SHEET_REIMBURSEMENTS: 'Reimbursements',
+  SHEET_OVERTIMES: 'Overtimes',
+  SHEET_USERS: 'Users',
+  SHEET_CONFIG: 'Config',
+  DEFAULT_FOLDER_NAME: 'WM.PEEPS - Bukti Reimbursement',
+  DEFAULT_OVERTIME_FOLDER_NAME: 'WM.PEEPS - Bukti Overtime',
+  ADMIN_1_DEFAULT_NAME: 'Mbak Mia',
+  ADMIN_1_DEFAULT_EMAIL:
+    PropertiesService.getScriptProperties().getProperty('ADMIN_1_EMAIL') ||
+    'naufalmenjangan@gmail.com',
+  ADMIN_2_DEFAULT_NAME: 'Mas Akbar',
+  ADMIN_2_DEFAULT_EMAIL:
+    PropertiesService.getScriptProperties().getProperty('ADMIN_2_EMAIL') ||
+    'vincentyohanes7@gmail.com',
+  HR_OVERTIME_DEFAULT_NAME: 'HR Overtime',
+  HR_OVERTIME_DEFAULT_EMAIL:
+    PropertiesService.getScriptProperties().getProperty('HR_OVERTIME_EMAIL') ||
+    'reimbursement.wmpeeps@gmail.com',
+};
+
+const REIMBURSEMENT_HEADERS = [
+  'id',
+  'created_at',
+  'updated_at',
+  'employee_email',
+  'employee_name',
+  'expense_date',
+  'category',
+  'amount',
+  'reason',
+  'receipt_file_id',
+  'receipt_url',
+  'receipt_name',
+  'receipt_mime',
+  'status_admin_1',
+  'admin_1_note',
+  'admin_1_acted_at',
+  'status_admin_2',
+  'admin_2_note',
+  'admin_2_acted_at',
+  'overall_status',
+  'revision_count',
+  'bank_name',
+  'bank_account_number',
+];
+
+const OVERTIME_HEADERS = [
+  'id',
+  'created_at',
+  'updated_at',
+  'employee_email',
+  'employee_name',
+  'supervisor_email',
+  'overtime_date',
+  'start_time',
+  'end_time',
+  'duration_minutes',
+  'duration_hours',
+  'reason',
+  'evidence_file_id',
+  'evidence_url',
+  'evidence_name',
+  'evidence_mime',
+  'status_supervisor',
+  'supervisor_note',
+  'supervisor_acted_at',
+  'status_hr',
+  'hr_note',
+  'hr_acted_at',
+  'overall_status',
+];
+
+// Menyesuaikan kolom spreadsheet HR + kolom opsional Role, Active & Supervisor Email
+const USER_HEADERS = [
+  'Full Name',
+  'Organization',
+  'Job Position',
+  'Job Level',
+  'Email',
+  'Branch Name',
+  'Role',
+  'Active',
+  'Supervisor Email',
+];
+
+const CONFIG_HEADERS = ['key', 'value'];
+
+const COL = {
+  ID: 1,
+  CREATED_AT: 2,
+  UPDATED_AT: 3,
+  EMPLOYEE_EMAIL: 4,
+  EMPLOYEE_NAME: 5,
+  EXPENSE_DATE: 6,
+  CATEGORY: 7,
+  AMOUNT: 8,
+  REASON: 9,
+  RECEIPT_FILE_ID: 10,
+  RECEIPT_URL: 11,
+  RECEIPT_NAME: 12,
+  RECEIPT_MIME: 13,
+  STATUS_ADMIN_1: 14,
+  ADMIN_1_NOTE: 15,
+  ADMIN_1_ACTED_AT: 16,
+  STATUS_ADMIN_2: 17,
+  ADMIN_2_NOTE: 18,
+  ADMIN_2_ACTED_AT: 19,
+  OVERALL_STATUS: 20,
+  REVISION_COUNT: 21,
+  BANK_NAME: 22,
+  BANK_ACCOUNT_NUMBER: 23,
+};
+
+const OVT_COL = {
+  ID: 1,
+  CREATED_AT: 2,
+  UPDATED_AT: 3,
+  EMPLOYEE_EMAIL: 4,
+  EMPLOYEE_NAME: 5,
+  SUPERVISOR_EMAIL: 6,
+  OVERTIME_DATE: 7,
+  START_TIME: 8,
+  END_TIME: 9,
+  DURATION_MINUTES: 10,
+  DURATION_HOURS: 11,
+  REASON: 12,
+  EVIDENCE_FILE_ID: 13,
+  EVIDENCE_URL: 14,
+  EVIDENCE_NAME: 15,
+  EVIDENCE_MIME: 16,
+  STATUS_SUPERVISOR: 17,
+  SUPERVISOR_NOTE: 18,
+  SUPERVISOR_ACTED_AT: 19,
+  STATUS_HR: 20,
+  HR_NOTE: 21,
+  HR_ACTED_AT: 22,
+  OVERALL_STATUS: 23,
+};
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('WM.PEEPS')
+    .addItem('Inisialisasi Sheet & Folder Drive', 'setupSpreadsheet')
+    .addItem('Rapikan Format Kolom Rupiah', 'formatReimbursementSheet')
+    .addItem('Kirim Pengingat Harian ke Admin', 'sendDailyPendingDigest')
+    .addToUi();
+}
+
+/**
+ * Jalankan fungsi ini satu kali di Apps Script Editor untuk membuat 4 tab
+ * (Reimbursements, Overtimes, Users, Config) beserta folder Google Drive bukti.
+ */
+function setupSpreadsheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureSchema_(ss);
+
+  const cfg = readConfigMap_(ss);
+  if (!cfg.drive_folder_id) {
+    const folder = DriveApp.createFolder(APP_DEFAULTS.DEFAULT_FOLDER_NAME);
+    upsertConfigKey_(ss, 'drive_folder_id', folder.getId());
+  }
+  if (!cfg.overtime_drive_folder_id) {
+    const ovtFolder = DriveApp.createFolder(APP_DEFAULTS.DEFAULT_OVERTIME_FOLDER_NAME);
+    upsertConfigKey_(ss, 'overtime_drive_folder_id', ovtFolder.getId());
+  }
+
+  const ownerEmail = Session.getEffectiveUser().getEmail().toLowerCase().trim();
+  if (!cfg.owner_email && ownerEmail) {
+    upsertConfigKey_(ss, 'owner_email', ownerEmail);
+  }
+  if (!cfg.company_name) upsertConfigKey_(ss, 'company_name', 'WM.PEEPS');
+  upsertConfigKey_(ss, 'admin_1_name', cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME);
+  upsertConfigKey_(ss, 'admin_1_email', cfg.admin_1_email || APP_DEFAULTS.ADMIN_1_DEFAULT_EMAIL);
+  upsertConfigKey_(ss, 'admin_2_name', cfg.admin_2_name || APP_DEFAULTS.ADMIN_2_DEFAULT_NAME);
+  upsertConfigKey_(ss, 'admin_2_email', cfg.admin_2_email || APP_DEFAULTS.ADMIN_2_DEFAULT_EMAIL);
+  upsertConfigKey_(
+    ss,
+    'hr_overtime_name',
+    cfg.hr_overtime_name || APP_DEFAULTS.HR_OVERTIME_DEFAULT_NAME
+  );
+  upsertConfigKey_(
+    ss,
+    'hr_overtime_email',
+    cfg.hr_overtime_email || APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL
+  );
+
+  upsertConfigKey_(ss, 'spreadsheet_id', ss.getId());
+  seedInitialUsers_(ss);
+  formatReimbursementSheet();
+}
+
+function formatReimbursementSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_REIMBURSEMENTS);
+  if (sheet) {
+    sheet.setFrozenRows(1);
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      sheet.getRange(2, COL.AMOUNT, lastRow - 1, 1).setNumberFormat('"Rp "#,##0');
+    }
+  }
+  const ovtSheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  if (ovtSheet) {
+    ovtSheet.setFrozenRows(1);
+    const lastOvtRow = ovtSheet.getLastRow();
+    if (lastOvtRow > 1) {
+      ovtSheet.getRange(2, OVT_COL.DURATION_HOURS, lastOvtRow - 1, 1).setNumberFormat('0.00');
+    }
+  }
+}
+
+function doGet() {
+  return jsonOut_({
+    ok: true,
+    service: 'WM.PEEPS Reimbursement & Overtime Apps Script Backend',
+    timestamp: new Date().toISOString(),
+  });
+}
+
+/**
+ * Endpoint utama untuk seluruh operasi React app.
+ * Menerima Content-Type: text/plain agar bebas CORS preflight di browser.
+ */
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonOut_({ ok: false, error: 'Payload kosong.' });
+    }
+
+    const payload = JSON.parse(e.postData.contents);
+    const action = String(payload.action || '').trim();
+
+    if (action === 'ping') {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      return jsonOut_({
+        ok: true,
+        spreadsheetId: ss.getId(),
+        spreadsheetTitle: ss.getName(),
+      });
+    }
+
+    // Verifikasi cryptographical Firebase ID Token di server Google
+    const authUser = verifyFirebaseIdToken_(payload.idToken);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    ensureSchema_(ss);
+
+    const cfg = readConfigMap_(ss);
+    const users = readUsers_(ss);
+    const resolvedRole = resolveRole_(authUser.email, ss, cfg, users);
+
+    if (action === 'getWorkspaceBundle') {
+      return jsonOut_(handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole));
+    }
+
+    if (resolvedRole === 'unregistered') {
+      return jsonOut_({
+        ok: false,
+        error: 'Email ' + authUser.email + ' belum terdaftar di tab Users Spreadsheet.',
+      });
+    }
+
+    if (action === 'submitClaim') {
+      return jsonOut_(handleSubmitClaim_(ss, cfg, users, authUser, payload));
+    }
+
+    if (action === 'reviseClaim') {
+      return jsonOut_(handleReviseClaim_(ss, cfg, authUser, payload));
+    }
+
+    if (action === 'getReceiptPreview') {
+      return jsonOut_(handleGetReceiptPreview_(ss, authUser, resolvedRole, payload));
+    }
+
+    if (action === 'adminDecision') {
+      if (resolvedRole !== 'admin_1' && resolvedRole !== 'admin_2') {
+        return jsonOut_({ ok: false, error: 'Hanya Admin 1 atau Admin 2 yang dapat memutuskan klaim.' });
+      }
+      return jsonOut_(handleAdminDecision_(ss, cfg, resolvedRole, payload));
+    }
+
+    if (action === 'submitOvertime') {
+      return jsonOut_(handleSubmitOvertime_(ss, cfg, users, authUser, payload));
+    }
+
+    if (action === 'overtimeDecision') {
+      return jsonOut_(handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload));
+    }
+
+    if (action === 'getOvertimeEvidencePreview') {
+      return jsonOut_(handleGetOvertimeEvidencePreview_(ss, cfg, users, authUser, resolvedRole, payload));
+    }
+
+    if (action === 'saveConfig') {
+      if (
+        resolvedRole !== 'admin_1' &&
+        resolvedRole !== 'admin_2' &&
+        resolvedRole !== 'hr_overtime' &&
+        resolvedRole !== 'setup_owner'
+      ) {
+        return jsonOut_({ ok: false, error: 'Akses ditolak untuk mengubah konfigurasi.' });
+      }
+      return jsonOut_(handleSaveConfig_(ss, payload.config || {}));
+    }
+
+    if (action === 'saveUsers') {
+      if (
+        resolvedRole !== 'admin_1' &&
+        resolvedRole !== 'admin_2' &&
+        resolvedRole !== 'hr_overtime' &&
+        resolvedRole !== 'setup_owner'
+      ) {
+        return jsonOut_({ ok: false, error: 'Akses ditolak untuk mengubah whitelist.' });
+      }
+      return jsonOut_(handleSaveUsers_(ss, payload.users || []));
+    }
+
+    return jsonOut_({ ok: false, error: 'Aksi tidak dikenal: ' + action });
+  } catch (err) {
+    return jsonOut_({
+      ok: false,
+      error: err && err.message ? err.message : String(err),
+    });
+  }
+}
+
+function isUserHrOvertime_(emailLower, cfg, resolvedRole) {
+  const hrEmail = String(cfg.hr_overtime_email || cfg.admin_1_email || '').toLowerCase().trim();
+  return (
+    resolvedRole === 'admin_1' ||
+    resolvedRole === 'hr_overtime' ||
+    (Boolean(hrEmail) && emailLower === hrEmail)
+  );
+}
+
+function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
+  const matchedUser =
+    users.find(function (u) {
+      return u.email === authUser.email && u.active;
+    }) || null;
+
+  const isHrOvertime = isUserHrOvertime_(authUser.email, cfg, resolvedRole);
+  const canViewReimbursementAdmin =
+    resolvedRole === 'admin_1' ||
+    resolvedRole === 'admin_2' ||
+    resolvedRole === 'setup_owner';
+  const canManageAdminSettings = canViewReimbursementAdmin || isHrOvertime;
+
+  const supervisedUsers = users.filter(function (u) {
+    return u.active && u.supervisorEmail === authUser.email;
+  });
+  const isSupervisor = supervisedUsers.length > 0;
+
+  const baseConfig = {
+    spreadsheetId: ss.getId(),
+    driveFolderId: cfg.drive_folder_id || '',
+    overtimeDriveFolderId: cfg.overtime_drive_folder_id || cfg.drive_folder_id || '',
+    companyName: cfg.company_name || 'WM.PEEPS',
+    admin1Email: !canManageAdminSettings ? '' : (cfg.admin_1_email || '').toLowerCase(),
+    admin1Name: cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME,
+    admin2Email: !canManageAdminSettings ? '' : (cfg.admin_2_email || '').toLowerCase(),
+    admin2Name: cfg.admin_2_name || APP_DEFAULTS.ADMIN_2_DEFAULT_NAME,
+    hrOvertimeEmail: !canManageAdminSettings
+      ? ''
+      : (cfg.hr_overtime_email || cfg.admin_1_email || '').toLowerCase(),
+    hrOvertimeName:
+      cfg.hr_overtime_name || cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME,
+    appsScriptUrl: cfg.apps_script_url || '',
+    ownerEmail: !canManageAdminSettings ? '' : (cfg.owner_email || '').toLowerCase(),
+  };
+
+  if (resolvedRole === 'unregistered') {
+    return {
+      ok: true,
+      bundle: {
+        config: baseConfig,
+        users: [],
+        claims: [],
+        overtimes: [],
+        resolvedRole: 'unregistered',
+        isSupervisor: false,
+        isHrOvertime: false,
+        currentUserProfile: null,
+      },
+    };
+  }
+
+  const allClaims = readClaims_(ss);
+  const allOvertimes = readOvertimes_(ss);
+
+  const supervisedEmailMap = {};
+  supervisedUsers.forEach(function (u) {
+    supervisedEmailMap[u.email] = true;
+  });
+
+  const ownAndSupervisedOvertimes = allOvertimes.filter(function (o) {
+    if (o.employeeEmail === authUser.email) return true;
+    if (o.supervisorEmail === authUser.email) return true;
+    if (supervisedEmailMap[o.employeeEmail]) return true;
+    return false;
+  });
+
+  if (canManageAdminSettings) {
+    return {
+      ok: true,
+      bundle: {
+        config: baseConfig,
+        users: users,
+        claims: canViewReimbursementAdmin
+          ? allClaims
+          : allClaims.filter(function (c) {
+              return c.employeeEmail === authUser.email;
+            }),
+        overtimes:
+          isHrOvertime || resolvedRole === 'setup_owner'
+            ? allOvertimes
+            : ownAndSupervisedOvertimes,
+        resolvedRole: resolvedRole,
+        isSupervisor: isSupervisor,
+        isHrOvertime: isHrOvertime,
+        currentUserProfile: matchedUser,
+      },
+    };
+  }
+
+  const ownClaims = allClaims.filter(function (c) {
+    return c.employeeEmail === authUser.email;
+  });
+
+  const visibleUsers = [];
+  const seenEmails = {};
+  if (matchedUser) {
+    visibleUsers.push(matchedUser);
+    seenEmails[matchedUser.email] = true;
+  }
+  supervisedUsers.forEach(function (su) {
+    if (!seenEmails[su.email]) {
+      visibleUsers.push(su);
+      seenEmails[su.email] = true;
+    }
+  });
+
+  return {
+    ok: true,
+    bundle: {
+      config: baseConfig,
+      users: visibleUsers,
+      claims: ownClaims,
+      overtimes: ownAndSupervisedOvertimes,
+      resolvedRole: 'karyawan',
+      isSupervisor: isSupervisor,
+      isHrOvertime: false,
+      currentUserProfile: matchedUser,
+    },
+  };
+}
+
+function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
+  const amount = Number(payload.amount) || 0;
+  const reason = String(payload.reason || '').trim();
+  const expenseDate = String(payload.expenseDate || '').trim();
+  const category = String(payload.category || 'Lainnya').trim();
+  const bankName = String(payload.bankName || '').trim();
+  const bankAccountNumber = String(payload.bankAccountNumber || '').trim();
+
+  if (amount <= 0) throw new Error('Nominal harus lebih besar dari Rp 0.');
+  if (!reason) throw new Error('Alasan reimbursement wajib diisi.');
+  if (!bankName) throw new Error('Nama bank wajib diisi.');
+  if (!bankAccountNumber) throw new Error('Nomor rekening wajib diisi.');
+  if (!payload.fileBase64) throw new Error('Bukti pengeluaran wajib dilampirkan.');
+
+  const uploaded = uploadBase64ToDrive_(
+    cfg.drive_folder_id || '',
+    payload.fileBase64,
+    payload.fileName || 'bukti',
+    payload.fileMime || 'application/octet-stream'
+  );
+
+  const profile = users.find(function (u) {
+    return u.email === authUser.email;
+  });
+  const employeeName = (profile && profile.fullName) || authUser.name || authUser.email;
+  const nowIso = new Date().toISOString();
+  const claimId = generateClaimId_();
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_REIMBURSEMENTS);
+  const targetRow = Math.max(sheet.getLastRow() + 1, 2);
+  sheet.getRange(targetRow, COL.BANK_ACCOUNT_NUMBER).setNumberFormat('@');
+  sheet.getRange(targetRow, 1, 1, 23).setValues([[
+    claimId,
+    nowIso,
+    nowIso,
+    authUser.email,
+    employeeName,
+    expenseDate,
+    category,
+    amount,
+    reason,
+    uploaded.fileId,
+    uploaded.webViewLink,
+    uploaded.fileName,
+    uploaded.mimeType,
+    'PENDING',
+    '',
+    '',
+    'PENDING',
+    '',
+    '',
+    'Menunggu',
+    0,
+    bankName,
+    bankAccountNumber,
+  ]]);
+
+  notifyAdminsSafe_(cfg, {
+    subject: '[WM.PEEPS] Pengajuan Baru ' + claimId + ' — ' + employeeName,
+    body:
+      'Terdapat pengajuan reimbursement baru yang menunggu persetujuan Admin 1:\\n\\n' +
+      '- ID Klaim: ' + claimId + '\\n' +
+      '- Karyawan: ' + employeeName + ' (' + authUser.email + ')\\n' +
+      (profile && profile.organization ? '- Divisi / Cabang: ' + profile.organization + ' · ' + profile.branchName + '\\n' : '') +
+      '- Kategori: ' + category + '\\n' +
+      '- Nominal: ' + formatIdr_(amount) + '\\n' +
+      '- Rekening Pencairan: ' + bankName + ' - ' + bankAccountNumber + '\\n' +
+      '- Alasan: ' + reason + '\\n' +
+      '- Link Bukti: ' + uploaded.webViewLink,
+  });
+
+  return { ok: true, id: claimId };
+}
+
+function handleReviseClaim_(ss, cfg, authUser, payload) {
+  const claimId = String(payload.claimId || '').trim();
+  if (!claimId) throw new Error('ID klaim tidak valid.');
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_REIMBURSEMENTS);
+  const rowNum = findClaimRowById_(sheet, claimId);
+  if (rowNum < 2) throw new Error('Data klaim tidak ditemukan.');
+
+  const existing = sheet.getRange(rowNum, 1, 1, 23).getValues()[0];
+  const ownerEmail = String(existing[COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+  if (ownerEmail !== authUser.email) {
+    throw new Error('Anda tidak memiliki izin untuk merevisi klaim milik karyawan lain.');
+  }
+  const currentS1 = String(existing[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase();
+  if (currentS1 === 'REJECTED') {
+    throw new Error('Klaim yang sudah ditolak tidak dapat direvisi.');
+  }
+
+  let receiptFileId = String(existing[COL.RECEIPT_FILE_ID - 1] || '');
+  let receiptUrl = String(existing[COL.RECEIPT_URL - 1] || '');
+  let receiptName = String(existing[COL.RECEIPT_NAME - 1] || '');
+  let receiptMime = String(existing[COL.RECEIPT_MIME - 1] || '');
+
+  if (payload.fileBase64) {
+    const uploaded = uploadBase64ToDrive_(
+      cfg.drive_folder_id || '',
+      payload.fileBase64,
+      payload.fileName || 'bukti-revisi',
+      payload.fileMime || 'application/octet-stream'
+    );
+    receiptFileId = uploaded.fileId;
+    receiptUrl = uploaded.webViewLink;
+    receiptName = uploaded.fileName;
+    receiptMime = uploaded.mimeType;
+  }
+
+  const bankName = String(payload.bankName || existing[COL.BANK_NAME - 1] || '').trim();
+  const bankAccountNumber = String(payload.bankAccountNumber || existing[COL.BANK_ACCOUNT_NUMBER - 1] || '').trim();
+  if (!bankName) throw new Error('Nama bank wajib diisi.');
+  if (!bankAccountNumber) throw new Error('Nomor rekening wajib diisi.');
+
+  const nowIso = new Date().toISOString();
+  const nextRevision = (Number(existing[COL.REVISION_COUNT - 1]) || 0) + 1;
+
+  sheet.getRange(rowNum, COL.BANK_ACCOUNT_NUMBER).setNumberFormat('@');
+  sheet.getRange(rowNum, 1, 1, 23).setValues([[
+    claimId,
+    existing[COL.CREATED_AT - 1],
+    nowIso,
+    ownerEmail,
+    existing[COL.EMPLOYEE_NAME - 1],
+    String(payload.expenseDate || ''),
+    String(payload.category || 'Lainnya'),
+    Number(payload.amount) || 0,
+    String(payload.reason || '').trim(),
+    receiptFileId,
+    receiptUrl,
+    receiptName,
+    receiptMime,
+    'PENDING',
+    '',
+    '',
+    'PENDING',
+    '',
+    '',
+    'Menunggu',
+    nextRevision,
+    bankName,
+    bankAccountNumber,
+  ]]);
+
+  notifyAdminsSafe_(cfg, {
+    subject: '[WM.PEEPS] Revisi Klaim ' + claimId + ' (Revisi ke-' + nextRevision + ')',
+    body:
+      'Karyawan telah mengirim revisi klaim ' + claimId + '. Status admin direset ke PENDING untuk tinjauan ulang.',
+  });
+
+  return { ok: true, id: claimId };
+}
+
+function handleAdminDecision_(ss, cfg, resolvedRole, payload) {
+  const claimId = String(payload.claimId || '').trim();
+  const decision = String(payload.decision || '').trim().toUpperCase();
+  const note = String(payload.note || '').trim();
+
+  if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+    throw new Error('Keputusan harus APPROVED atau REJECTED.');
+  }
+  if (decision === 'REJECTED' && !note) {
+    throw new Error('Alasan penolakan wajib diisi.');
+  }
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_REIMBURSEMENTS);
+  const rowNum = findClaimRowById_(sheet, claimId);
+  if (rowNum < 2) throw new Error('Data klaim tidak ditemukan.');
+
+  const row = sheet.getRange(rowNum, 1, 1, 23).getValues()[0];
+  const nowIso = new Date().toISOString();
+
+  let status1 = String(row[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase();
+  let status2 = String(row[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase();
+
+  if (resolvedRole === 'admin_2' && (status1 === 'APPROVED' || status1 === 'REJECTED')) {
+    throw new Error('Klaim ini sudah diputuskan oleh Admin 1 dan tidak perlu menunggu Admin 2.');
+  }
+
+  if (resolvedRole === 'admin_1') {
+    status1 = decision;
+    sheet.getRange(rowNum, COL.STATUS_ADMIN_1, 1, 3).setValues([[decision, note, nowIso]]);
+  } else {
+    status2 = decision;
+    sheet.getRange(rowNum, COL.STATUS_ADMIN_2, 1, 3).setValues([[decision, note, nowIso]]);
+  }
+
+  const overall = computeOverallStatus_(status1, status2);
+  sheet.getRange(rowNum, COL.UPDATED_AT).setValue(nowIso);
+  sheet.getRange(rowNum, COL.OVERALL_STATUS).setValue(overall);
+
+  const empEmail = String(row[COL.EMPLOYEE_EMAIL - 1] || '').trim();
+  if (empEmail && (overall === 'Disetujui' || overall === 'Ditolak')) {
+    try {
+      MailApp.sendEmail(
+        empEmail,
+        '[WM.PEEPS] Update Klaim ' + claimId + ': ' + overall,
+        'Halo ' + row[COL.EMPLOYEE_NAME - 1] + ',\\n\\n' +
+          'Status klaim ' + claimId + ' (' + formatIdr_(row[COL.AMOUNT - 1]) + ') kini: ' + overall + '.\\n' +
+          (note ? 'Catatan admin: ' + note + '\\n' : '')
+      );
+    } catch (mailErr) {
+      Logger.log('MailApp skipped: ' + mailErr);
+    }
+  }
+
+  return { ok: true, overallStatus: overall };
+}
+
+function handleGetReceiptPreview_(ss, authUser, resolvedRole, payload) {
+  const claimId = String(payload.claimId || '').trim();
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_REIMBURSEMENTS);
+  const rowNum = findClaimRowById_(sheet, claimId);
+  if (rowNum < 2) throw new Error('Klaim tidak ditemukan.');
+
+  const row = sheet.getRange(rowNum, 1, 1, 21).getValues()[0];
+  const ownerEmail = String(row[COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+
+  const allowed =
+    resolvedRole === 'admin_1' ||
+    resolvedRole === 'admin_2' ||
+    resolvedRole === 'setup_owner' ||
+    ownerEmail === authUser.email;
+
+  if (!allowed) {
+    throw new Error('Anda tidak memiliki izin melihat bukti klaim karyawan lain.');
+  }
+
+  return readDrivePreviewByFileId_(
+    String(row[COL.RECEIPT_FILE_ID - 1] || '').trim(),
+    String(row[COL.RECEIPT_URL - 1] || '')
+  );
+}
+
+function computeOvertimeDurationServer_(startTime, endTime) {
+  const sMatch = /^(\\d{1,2}):(\\d{2})$/.exec(String(startTime || '').trim());
+  const eMatch = /^(\\d{1,2}):(\\d{2})$/.exec(String(endTime || '').trim());
+  if (!sMatch || !eMatch) {
+    throw new Error('Format jam mulai dan jam selesai harus HH:mm.');
+  }
+  const sh = Number(sMatch[1]);
+  const sm = Number(sMatch[2]);
+  const eh = Number(eMatch[1]);
+  const em = Number(eMatch[2]);
+  if (sh > 23 || eh > 23 || sm > 59 || em > 59) {
+    throw new Error('Jam mulai atau jam selesai tidak valid.');
+  }
+  const startMin = sh * 60 + sm;
+  const endMin = eh * 60 + em;
+  if (startMin === endMin) {
+    throw new Error('Jam selesai harus berbeda dari jam mulai.');
+  }
+  const diffMin = endMin < startMin ? 24 * 60 - startMin + endMin : endMin - startMin;
+  return {
+    minutes: diffMin,
+    hours: Number((diffMin / 60).toFixed(2)),
+  };
+}
+
+function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
+  const overtimeDate = String(payload.overtimeDate || '').trim();
+  const startTime = String(payload.startTime || '').trim();
+  const endTime = String(payload.endTime || '').trim();
+  const reason = String(payload.reason || '').trim();
+
+  if (!overtimeDate) throw new Error('Tanggal overtime wajib diisi.');
+  if (!reason || reason.length < 5) {
+    throw new Error('Alasan / detail pekerjaan overtime wajib diisi minimal 5 karakter.');
+  }
+  if (!payload.fileBase64) {
+    throw new Error('Bukti pendukung izin lembur wajib dilampirkan.');
+  }
+
+  const dur = computeOvertimeDurationServer_(startTime, endTime);
+  const folderId = cfg.overtime_drive_folder_id || cfg.drive_folder_id || '';
+  const uploaded = uploadBase64ToDrive_(
+    folderId,
+    payload.fileBase64,
+    payload.fileName || 'bukti-overtime',
+    payload.fileMime || 'application/octet-stream'
+  );
+
+  const profile = users.find(function (u) {
+    return u.email === authUser.email;
+  });
+  const employeeName = (profile && profile.fullName) || authUser.name || authUser.email;
+  const supervisorEmail = String((profile && profile.supervisorEmail) || '')
+    .toLowerCase()
+    .trim();
+
+  const hasSupervisor = Boolean(supervisorEmail && supervisorEmail !== authUser.email);
+  const effectiveSupEmail = hasSupervisor ? supervisorEmail : '';
+  const initialStatusSup = hasSupervisor ? 'PENDING' : 'APPROVED';
+  const initialSupNote = hasSupervisor ? '' : 'Tidak ada atasan langsung ditetapkan';
+  const nowIso = new Date().toISOString();
+  const initialSupActedAt = hasSupervisor ? '' : nowIso;
+  const initialOverall = computeOvertimeOverallStatus_(
+    initialStatusSup,
+    'PENDING',
+    effectiveSupEmail
+  );
+  const overtimeId = generateOvertimeId_();
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  const targetRow = Math.max(sheet.getLastRow() + 1, 2);
+  sheet.getRange(targetRow, OVT_COL.OVERTIME_DATE).setNumberFormat('@');
+  sheet.getRange(targetRow, OVT_COL.START_TIME, 1, 2).setNumberFormat('@');
+  sheet.getRange(targetRow, OVT_COL.DURATION_HOURS).setNumberFormat('0.00');
+  sheet.getRange(targetRow, 1, 1, 23).setValues([[
+    overtimeId,
+    nowIso,
+    nowIso,
+    authUser.email,
+    employeeName,
+    supervisorEmail,
+    overtimeDate,
+    startTime,
+    endTime,
+    dur.minutes,
+    dur.hours,
+    reason,
+    uploaded.fileId,
+    uploaded.webViewLink,
+    uploaded.fileName,
+    uploaded.mimeType,
+    initialStatusSup,
+    initialSupNote,
+    initialSupActedAt,
+    'PENDING',
+    '',
+    '',
+    initialOverall,
+  ]]);
+
+  const hrEmail = String(cfg.hr_overtime_email || cfg.admin_1_email || '').trim();
+  const notifyRecipient = hasSupervisor ? supervisorEmail : hrEmail;
+  if (notifyRecipient && notifyRecipient.indexOf('@') !== -1) {
+    try {
+      MailApp.sendEmail(
+        notifyRecipient,
+        '[WM.PEEPS] Pengajuan Overtime ' + overtimeId + ' — ' + employeeName,
+        'Terdapat pengajuan overtime baru yang menunggu persetujuan Anda (' +
+          (hasSupervisor ? 'Atasan Langsung' : 'HR') +
+          '):\\n\\n' +
+          '- ID Overtime: ' + overtimeId + '\\n' +
+          '- Karyawan: ' + employeeName + ' (' + authUser.email + ')\\n' +
+          '- Tanggal: ' + overtimeDate + '\\n' +
+          '- Jam: ' + startTime + ' - ' + endTime + ' (' + dur.hours.toFixed(2) + ' jam)\\n' +
+          '- Alasan: ' + reason + '\\n' +
+          '- Link Bukti: ' + uploaded.webViewLink
+      );
+    } catch (mailErr) {
+      Logger.log('Overtime email skipped: ' + mailErr);
+    }
+  }
+
+  return { ok: true, id: overtimeId };
+}
+
+function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload) {
+  const overtimeId = String(payload.overtimeId || '').trim();
+  const actorType = String(payload.actorType || '').trim().toLowerCase();
+  const decision = String(payload.decision || '').trim().toUpperCase();
+  const note = String(payload.note || '').trim();
+
+  if (actorType !== 'supervisor' && actorType !== 'hr') {
+    throw new Error('Jenis approver tidak valid.');
+  }
+  if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+    throw new Error('Keputusan harus APPROVED atau REJECTED.');
+  }
+  if (decision === 'REJECTED' && !note) {
+    throw new Error('Alasan penolakan wajib diisi.');
+  }
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  const rowNum = findClaimRowById_(sheet, overtimeId);
+  if (rowNum < 2) throw new Error('Data overtime tidak ditemukan.');
+
+  const row = sheet.getRange(rowNum, 1, 1, 23).getValues()[0];
+  const empEmail = String(row[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+  const empName = String(row[OVT_COL.EMPLOYEE_NAME - 1] || '').trim();
+  const rowSupEmail = String(row[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
+
+  const empProfile = users.find(function (u) {
+    return u.email === empEmail;
+  });
+  const currentSupEmail = String((empProfile && empProfile.supervisorEmail) || '')
+    .toLowerCase()
+    .trim();
+
+  let statusSup = String(row[OVT_COL.STATUS_SUPERVISOR - 1] || 'PENDING').toUpperCase().trim();
+  let statusHr = String(row[OVT_COL.STATUS_HR - 1] || 'PENDING').toUpperCase().trim();
+
+  const rawSupEmail = rowSupEmail || currentSupEmail;
+  const effectiveSupEmail =
+    rawSupEmail && rawSupEmail !== empEmail ? rawSupEmail : '';
+  const hasSup = Boolean(effectiveSupEmail);
+  const isAlreadyFinal = hasSup
+    ? statusSup === 'APPROVED' || statusSup === 'REJECTED'
+    : statusHr === 'APPROVED' || statusHr === 'REJECTED';
+
+  if (isAlreadyFinal) {
+    throw new Error('Pengajuan overtime ini sudah berstatus final.');
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (actorType === 'supervisor') {
+    const isAllowedSup =
+      (rowSupEmail && rowSupEmail === authUser.email) ||
+      (currentSupEmail && currentSupEmail === authUser.email);
+    if (!isAllowedSup) {
+      throw new Error('Anda bukan atasan langsung yang ditunjuk untuk pengajuan overtime ini.');
+    }
+    if (statusSup !== 'PENDING') {
+      throw new Error('Tahap persetujuan atasan sudah selesai diputuskan.');
+    }
+    statusSup = decision;
+    sheet.getRange(rowNum, OVT_COL.STATUS_SUPERVISOR, 1, 3).setValues([[decision, note, nowIso]]);
+  } else {
+    if (!isUserHrOvertime_(authUser.email, cfg, resolvedRole)) {
+      throw new Error('Hanya HR Overtime atau Admin 1 yang dapat memutus tahap HR.');
+    }
+    if (statusHr !== 'PENDING') {
+      throw new Error('Tahap persetujuan HR sudah selesai diputuskan.');
+    }
+    if (hasSup && statusSup !== 'PENDING') {
+      throw new Error('Pengajuan overtime ini sudah diputuskan oleh Atasan Langsung.');
+    }
+    statusHr = decision;
+    sheet.getRange(rowNum, OVT_COL.STATUS_HR, 1, 3).setValues([[decision, note, nowIso]]);
+  }
+
+  const overall = computeOvertimeOverallStatus_(
+    statusSup,
+    statusHr,
+    effectiveSupEmail
+  );
+  sheet.getRange(rowNum, OVT_COL.UPDATED_AT).setValue(nowIso);
+  sheet.getRange(rowNum, OVT_COL.OVERALL_STATUS).setValue(overall);
+
+  if (
+    actorType === 'hr' &&
+    hasSup &&
+    statusSup === 'PENDING' &&
+    effectiveSupEmail.indexOf('@') !== -1
+  ) {
+    try {
+      const hrActionText = decision === 'APPROVED' ? 'menyetujui' : 'menolak';
+      MailApp.sendEmail(
+        effectiveSupEmail,
+        '[WM.PEEPS] Overtime ' + overtimeId + ' Menunggu Persetujuan Atasan',
+        'HR telah ' +
+          hrActionText +
+          ' pengajuan overtime ' +
+          overtimeId +
+          ' (' +
+          empName +
+          ', ' +
+          Number(row[OVT_COL.DURATION_HOURS - 1] || 0).toFixed(2) +
+          ' jam).\\n' +
+          (note ? 'Catatan HR: ' + note + '\\n' : '') +
+          '\\nPengajuan masih menunggu keputusan final Anda sebagai Atasan Langsung.'
+      );
+    } catch (mailErr) {
+      Logger.log('Overtime Supervisor notify skipped: ' + mailErr);
+    }
+  }
+
+  if (empEmail && (overall === 'Disetujui' || overall === 'Ditolak Atasan' || overall === 'Ditolak HR')) {
+    try {
+      MailApp.sendEmail(
+        empEmail,
+        '[WM.PEEPS] Update Overtime ' + overtimeId + ': ' + overall,
+        'Halo ' + empName + ',\\n\\n' +
+          'Status pengajuan overtime ' + overtimeId + ' (' +
+          Number(row[OVT_COL.DURATION_HOURS - 1] || 0).toFixed(2) +
+          ' jam) kini: ' + overall + '.\\n' +
+          (note ? 'Catatan: ' + note + '\\n' : '')
+      );
+    } catch (mailErr) {
+      Logger.log('Overtime employee notify skipped: ' + mailErr);
+    }
+  }
+
+  return { ok: true, overallStatus: overall };
+}
+
+function handleGetOvertimeEvidencePreview_(ss, cfg, users, authUser, resolvedRole, payload) {
+  const overtimeId = String(payload.overtimeId || '').trim();
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  const rowNum = findClaimRowById_(sheet, overtimeId);
+  if (rowNum < 2) throw new Error('Data overtime tidak ditemukan.');
+
+  const row = sheet.getRange(rowNum, 1, 1, 23).getValues()[0];
+  const ownerEmail = String(row[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+  const rowSupEmail = String(row[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
+  const empProfile = users.find(function (u) {
+    return u.email === ownerEmail;
+  });
+  const currentSupEmail = String((empProfile && empProfile.supervisorEmail) || '')
+    .toLowerCase()
+    .trim();
+
+  const allowed =
+    isUserHrOvertime_(authUser.email, cfg, resolvedRole) ||
+    resolvedRole === 'setup_owner' ||
+    ownerEmail === authUser.email ||
+    (rowSupEmail && rowSupEmail === authUser.email) ||
+    (currentSupEmail && currentSupEmail === authUser.email);
+
+  if (!allowed) {
+    throw new Error('Anda tidak memiliki izin melihat bukti overtime karyawan ini.');
+  }
+
+  return readDrivePreviewByFileId_(
+    String(row[OVT_COL.EVIDENCE_FILE_ID - 1] || '').trim(),
+    String(row[OVT_COL.EVIDENCE_URL - 1] || '')
+  );
+}
+
+function readDrivePreviewByFileId_(fileId, externalUrl) {
+  if (!fileId) {
+    return { ok: true, externalOnly: true, receiptUrl: externalUrl, evidenceUrl: externalUrl };
+  }
+
+  const file = DriveApp.getFileById(fileId);
+  if (file.getSize() > 14 * 1024 * 1024) {
+    return { ok: true, externalOnly: true, receiptUrl: externalUrl, evidenceUrl: externalUrl };
+  }
+
+  const blob = file.getBlob();
+  return {
+    ok: true,
+    externalOnly: false,
+    base64: Utilities.base64Encode(blob.getBytes()),
+    mimeType: blob.getContentType(),
+    fileName: file.getName(),
+    receiptUrl: externalUrl,
+    evidenceUrl: externalUrl,
+  };
+}
+
+function handleSaveConfig_(ss, nextCfg) {
+  const existing = readConfigMap_(ss);
+  const pairs = [
+    ['spreadsheet_id', ss.getId()],
+    ['drive_folder_id', String(nextCfg.driveFolderId || existing.drive_folder_id || '').trim()],
+    [
+      'overtime_drive_folder_id',
+      String(nextCfg.overtimeDriveFolderId || existing.overtime_drive_folder_id || '').trim(),
+    ],
+    ['company_name', String(nextCfg.companyName || 'WM.PEEPS').trim()],
+    ['admin_1_name', String(nextCfg.admin1Name || 'Mbak Mia').trim()],
+    ['admin_1_email', String(nextCfg.admin1Email || '').toLowerCase().trim()],
+    ['admin_2_name', String(nextCfg.admin2Name || 'Mas Akbar').trim()],
+    ['admin_2_email', String(nextCfg.admin2Email || '').toLowerCase().trim()],
+    [
+      'hr_overtime_name',
+      String(nextCfg.hrOvertimeName || nextCfg.admin1Name || 'Mbak Mia').trim(),
+    ],
+    [
+      'hr_overtime_email',
+      String(nextCfg.hrOvertimeEmail || nextCfg.admin1Email || '').toLowerCase().trim(),
+    ],
+    ['apps_script_url', String(nextCfg.appsScriptUrl || '').trim()],
+    [
+      'owner_email',
+      String(nextCfg.ownerEmail || existing.owner_email || Session.getEffectiveUser().getEmail() || '')
+        .toLowerCase()
+        .trim(),
+    ],
+  ];
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_CONFIG);
+  sheet.clearContents();
+  const rows = [CONFIG_HEADERS].concat(pairs);
+  sheet.getRange(1, 1, rows.length, 2).setValues(rows);
+  return { ok: true };
+}
+
+function handleSaveUsers_(ss, nextUsers) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_USERS);
+  sheet.clearContents();
+
+  const rows = [USER_HEADERS];
+  (nextUsers || []).forEach(function (u) {
+    const email = String(u.email || '').toLowerCase().trim();
+    if (!email) return;
+    rows.push([
+      String(u.fullName || email).trim(),
+      String(u.organization || '').trim(),
+      String(u.jobPosition || '').trim(),
+      String(u.jobLevel || '').trim(),
+      email,
+      String(u.branchName || '').trim(),
+      String(u.role || 'karyawan').trim(),
+      u.active === false ? 'FALSE' : 'TRUE',
+      String(u.supervisorEmail || '').toLowerCase().trim(),
+    ]);
+  });
+
+  sheet.getRange(1, 1, rows.length, USER_HEADERS.length).setValues(rows);
+  sheet.setFrozenRows(1);
+  return { ok: true };
+}
+
+function verifyFirebaseIdToken_(idToken) {
+  const token = String(idToken || '').trim();
+  if (!token) {
+    throw new Error('Token autentikasi Google tidak ditemukan.');
+  }
+  if (!APP_DEFAULTS.FIREBASE_API_KEY) {
+    throw new Error('FIREBASE_API_KEY belum dikonfigurasi pada Kode.gs atau Script Properties.');
+  }
+
+  const url =
+    'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' +
+    APP_DEFAULTS.FIREBASE_API_KEY;
+
+  const res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify({ idToken: token }),
+    muteHttpExceptions: true,
+  });
+
+  const code = res.getResponseCode();
+  const data = JSON.parse(res.getContentText() || '{}');
+  if (code !== 200 || !data.users || !data.users.length || !data.users[0].email) {
+    const errMsg = data && data.error && data.error.message ? ' (' + data.error.message + ')' : '';
+    throw new Error('Sesi login Google tidak valid atau telah berakhir' + errMsg + '. Silakan login ulang.');
+  }
+
+  const u = data.users[0];
+  return {
+    email: String(u.email).toLowerCase().trim(),
+    name: String(u.displayName || u.email).trim(),
+  };
+}
+
+function resolveRole_(email, ss, cfg, users) {
+  const emailLower = String(email || '').toLowerCase().trim();
+  const admin1Email = String(cfg.admin_1_email || '').toLowerCase().trim();
+  const admin2Email = String(cfg.admin_2_email || '').toLowerCase().trim();
+  const hrOvertimeEmail = String(cfg.hr_overtime_email || '').toLowerCase().trim();
+  const ownerEmail = String(
+    cfg.owner_email || Session.getEffectiveUser().getEmail() || ''
+  ).toLowerCase().trim();
+
+  const matched = users.find(function (u) {
+    return u.email === emailLower && u.active;
+  });
+
+  if ((admin1Email && emailLower === admin1Email) || (matched && matched.role === 'admin_1')) {
+    return 'admin_1';
+  }
+  if ((admin2Email && emailLower === admin2Email) || (matched && matched.role === 'admin_2')) {
+    return 'admin_2';
+  }
+  if ((hrOvertimeEmail && emailLower === hrOvertimeEmail) || (matched && matched.role === 'hr_overtime')) {
+    return 'hr_overtime';
+  }
+  if (matched) {
+    return 'karyawan';
+  }
+  if (emailLower && ownerEmail && emailLower === ownerEmail) {
+    return 'setup_owner';
+  }
+  return 'unregistered';
+}
+
+function ensureSchema_(ss) {
+  ensureSheetWithHeaders_(ss, APP_DEFAULTS.SHEET_REIMBURSEMENTS, REIMBURSEMENT_HEADERS);
+  ensureSheetWithHeaders_(ss, APP_DEFAULTS.SHEET_OVERTIMES, OVERTIME_HEADERS);
+  ensureSheetWithHeaders_(ss, APP_DEFAULTS.SHEET_USERS, USER_HEADERS);
+  ensureSheetWithHeaders_(ss, APP_DEFAULTS.SHEET_CONFIG, CONFIG_HEADERS);
+}
+
+function ensureSheetWithHeaders_(ss, title, headers) {
+  let sheet = ss.getSheetByName(title);
+  if (!sheet) {
+    sheet = ss.insertSheet(title);
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  } else if (
+    (title === APP_DEFAULTS.SHEET_REIMBURSEMENTS ||
+      title === APP_DEFAULTS.SHEET_OVERTIMES ||
+      title === APP_DEFAULTS.SHEET_USERS) &&
+    sheet.getLastColumn() < headers.length
+  ) {
+    const startCol = sheet.getLastColumn() + 1;
+    const missing = headers.slice(startCol - 1);
+    if (missing.length > 0) {
+      sheet.getRange(1, startCol, 1, missing.length).setValues([missing]);
+    }
+  }
+  return sheet;
+}
+
+function seedInitialUsers_(ss) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_USERS);
+  if (!sheet || sheet.getLastRow() > 1) return;
+
+  const admin1Email = APP_DEFAULTS.ADMIN_1_DEFAULT_EMAIL.toLowerCase().trim();
+  const admin2Email = APP_DEFAULTS.ADMIN_2_DEFAULT_EMAIL.toLowerCase().trim();
+  const hrEmail = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL.toLowerCase().trim();
+
+  const initialRows = [
+    ['Admin 1 (Mbak Mia Dev)', 'Management', 'Admin 1', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
+    ['Admin 2 & Atasan (Vincent)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Pusat', 'admin_2', true, ''],
+    ['HR Overtime (WM.PEEPS)', 'People & HR', 'HR', 'Lead', hrEmail, 'Pusat', 'hr_overtime', true, ''],
+    ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Pusat', 'karyawan', true, admin2Email],
+  ];
+
+  sheet.getRange(2, 1, initialRows.length, USER_HEADERS.length).setValues(initialRows);
+  sheet.setFrozenRows(1);
+}
+
+function readConfigMap_(ss) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_CONFIG);
+  const map = {};
+  if (sheet && sheet.getLastRow() >= 2) {
+    const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+    rows.forEach(function (r) {
+      const k = String(r[0] || '').trim();
+      if (k) map[k] = String(r[1] || '').trim();
+    });
+  }
+  if (!map.admin_1_email) map.admin_1_email = APP_DEFAULTS.ADMIN_1_DEFAULT_EMAIL;
+  if (!map.admin_2_email) map.admin_2_email = APP_DEFAULTS.ADMIN_2_DEFAULT_EMAIL;
+  if (!map.hr_overtime_email) map.hr_overtime_email = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL;
+  if (!map.hr_overtime_name) map.hr_overtime_name = APP_DEFAULTS.HR_OVERTIME_DEFAULT_NAME;
+  return map;
+}
+
+function upsertConfigKey_(ss, key, value) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_CONFIG);
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === key) {
+        sheet.getRange(i + 2, 2).setValue(value);
+        return;
+      }
+    }
+  }
+  sheet.appendRow([key, value]);
+}
+
+function readUsers_(ss) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_USERS);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  const lastCol = Math.max(sheet.getLastColumn(), 6);
+  const allData = sheet.getRange(1, 1, sheet.getLastRow(), lastCol).getValues();
+  const headerRow = allData[0].map(function (h) {
+    return String(h || '').toLowerCase().trim();
+  });
+
+  function findColIndex(candidates, fallbackIdx) {
+    for (var i = 0; i < candidates.length; i++) {
+      var found = headerRow.indexOf(candidates[i]);
+      if (found !== -1) return found;
+    }
+    return fallbackIdx;
+  }
+
+  const idxFullName = findColIndex(['full name', 'fullname', 'name', 'nama', 'nama lengkap'], 0);
+  const idxOrg = findColIndex(['organization', 'organisasi', 'department', 'divisi'], 1);
+  const idxJobPos = findColIndex(['job position', 'position', 'jabatan', 'posisi'], 2);
+  const idxJobLevel = findColIndex(['job level', 'level'], 3);
+  const idxEmail = findColIndex(['email', 'e-mail', 'email address'], 4);
+  const idxBranch = findColIndex(['branch name', 'branch', 'cabang'], 5);
+  const idxRole = findColIndex(['role'], 6);
+  const idxActive = findColIndex(['active', 'status'], 7);
+  const idxSupervisor = findColIndex(
+    ['supervisor email', 'supervisor', 'atasan', 'email atasan', 'manager email'],
+    8
+  );
+
+  const list = [];
+  for (var rIdx = 1; rIdx < allData.length; rIdx++) {
+    var r = allData[rIdx];
+    var email = String(r[idxEmail] || '').toLowerCase().trim();
+    if (!email || email.indexOf('@') === -1) continue;
+
+    var roleRaw = idxRole < r.length ? String(r[idxRole] || 'karyawan').toLowerCase().trim() : 'karyawan';
+    var role =
+      roleRaw === 'admin_1'
+        ? 'admin_1'
+        : roleRaw === 'admin_2'
+        ? 'admin_2'
+        : roleRaw === 'hr_overtime'
+        ? 'hr_overtime'
+        : 'karyawan';
+
+    var activeCell = idxActive < r.length ? r[idxActive] : 'TRUE';
+    var activeRaw = String(activeCell === undefined || activeCell === '' ? 'TRUE' : activeCell).toUpperCase().trim();
+    var isActive = activeRaw !== 'FALSE' && activeRaw !== '0' && activeRaw !== 'NONAKTIF';
+    var supervisorEmail =
+      idxSupervisor < r.length ? String(r[idxSupervisor] || '').toLowerCase().trim() : '';
+
+    list.push({
+      rowIndex: rIdx + 1,
+      fullName: String(r[idxFullName] || email).trim(),
+      organization: String(r[idxOrg] || '').trim(),
+      jobPosition: String(r[idxJobPos] || '').trim(),
+      jobLevel: String(r[idxJobLevel] || '').trim(),
+      email: email,
+      branchName: String(r[idxBranch] || '').trim(),
+      role: role,
+      active: isActive,
+      supervisorEmail: supervisorEmail,
+    });
+  }
+  return list;
+}
+
+function readClaims_(ss) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_REIMBURSEMENTS);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const colCount = Math.max(sheet.getLastColumn(), 23);
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
+  const list = [];
+  rows.forEach(function (r, idx) {
+    const id = String(r[0] || '').trim();
+    if (!id) return;
+    const s1 = String(r[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase().trim();
+    const s2 = String(r[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase().trim();
+    list.push({
+      rowIndex: idx + 2,
+      id: id,
+      createdAt: formatCellDate_(r[COL.CREATED_AT - 1]),
+      updatedAt: formatCellDate_(r[COL.UPDATED_AT - 1]),
+      employeeEmail: String(r[COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim(),
+      employeeName: String(r[COL.EMPLOYEE_NAME - 1] || '').trim(),
+      expenseDate: formatExpenseDate_(r[COL.EXPENSE_DATE - 1]),
+      category: String(r[COL.CATEGORY - 1] || 'Lainnya'),
+      amount: Number(r[COL.AMOUNT - 1]) || 0,
+      reason: String(r[COL.REASON - 1] || ''),
+      receiptFileId: String(r[COL.RECEIPT_FILE_ID - 1] || ''),
+      receiptUrl: String(r[COL.RECEIPT_URL - 1] || ''),
+      receiptName: String(r[COL.RECEIPT_NAME - 1] || 'Bukti'),
+      receiptMime: String(r[COL.RECEIPT_MIME - 1] || ''),
+      statusAdmin1: s1 === 'APPROVED' || s1 === 'REJECTED' ? s1 : 'PENDING',
+      admin1Note: String(r[COL.ADMIN_1_NOTE - 1] || ''),
+      admin1ActedAt: formatCellDate_(r[COL.ADMIN_1_ACTED_AT - 1]),
+      statusAdmin2: s2 === 'APPROVED' || s2 === 'REJECTED' ? s2 : 'PENDING',
+      admin2Note: String(r[COL.ADMIN_2_NOTE - 1] || ''),
+      admin2ActedAt: formatCellDate_(r[COL.ADMIN_2_ACTED_AT - 1]),
+      overallStatus: computeOverallStatus_(s1, s2),
+      revisionCount: Number(r[COL.REVISION_COUNT - 1]) || 0,
+      bankName: String(r[COL.BANK_NAME - 1] || '').trim(),
+      bankAccountNumber: String(r[COL.BANK_ACCOUNT_NUMBER - 1] || '').trim(),
+    });
+  });
+  return list.reverse();
+}
+
+function readOvertimes_(ss) {
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const colCount = Math.max(sheet.getLastColumn(), 23);
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
+  const list = [];
+  rows.forEach(function (r, idx) {
+    const id = String(r[0] || '').trim();
+    if (!id) return;
+    const sSup = String(r[OVT_COL.STATUS_SUPERVISOR - 1] || 'PENDING').toUpperCase().trim();
+    const sHr = String(r[OVT_COL.STATUS_HR - 1] || 'PENDING').toUpperCase().trim();
+    const normSup = sSup === 'APPROVED' || sSup === 'REJECTED' ? sSup : 'PENDING';
+    const normHr = sHr === 'APPROVED' || sHr === 'REJECTED' ? sHr : 'PENDING';
+    const durationMinutes = Number(r[OVT_COL.DURATION_MINUTES - 1]) || 0;
+    const durationHours =
+      Number(r[OVT_COL.DURATION_HOURS - 1]) || Number((durationMinutes / 60).toFixed(2));
+
+    const empEmailRow = String(r[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+    const rawSupEmailRow = String(r[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
+    const effectiveSupEmailRow =
+      rawSupEmailRow && rawSupEmailRow !== empEmailRow ? rawSupEmailRow : '';
+
+    list.push({
+      rowIndex: idx + 2,
+      id: id,
+      createdAt: formatCellDate_(r[OVT_COL.CREATED_AT - 1]),
+      updatedAt: formatCellDate_(r[OVT_COL.UPDATED_AT - 1]),
+      employeeEmail: empEmailRow,
+      employeeName: String(r[OVT_COL.EMPLOYEE_NAME - 1] || '').trim(),
+      supervisorEmail: rawSupEmailRow,
+      overtimeDate: formatExpenseDate_(r[OVT_COL.OVERTIME_DATE - 1]),
+      startTime: formatTimeCell_(r[OVT_COL.START_TIME - 1]),
+      endTime: formatTimeCell_(r[OVT_COL.END_TIME - 1]),
+      durationMinutes: durationMinutes,
+      durationHours: durationHours,
+      reason: String(r[OVT_COL.REASON - 1] || ''),
+      evidenceFileId: String(r[OVT_COL.EVIDENCE_FILE_ID - 1] || ''),
+      evidenceUrl: String(r[OVT_COL.EVIDENCE_URL - 1] || ''),
+      evidenceName: String(r[OVT_COL.EVIDENCE_NAME - 1] || 'Bukti'),
+      evidenceMime: String(r[OVT_COL.EVIDENCE_MIME - 1] || ''),
+      statusSupervisor: normSup,
+      supervisorNote: String(r[OVT_COL.SUPERVISOR_NOTE - 1] || ''),
+      supervisorActedAt: formatCellDate_(r[OVT_COL.SUPERVISOR_ACTED_AT - 1]),
+      statusHr: normHr,
+      hrNote: String(r[OVT_COL.HR_NOTE - 1] || ''),
+      hrActedAt: formatCellDate_(r[OVT_COL.HR_ACTED_AT - 1]),
+      overallStatus: computeOvertimeOverallStatus_(
+        normSup,
+        normHr,
+        effectiveSupEmailRow
+      ),
+    });
+  });
+  return list.reverse();
+}
+
+function findClaimRowById_(sheet, claimId) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || '').trim() === claimId) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
+function uploadBase64ToDrive_(folderId, base64Data, fileName, mimeType) {
+  const cleanB64 = String(base64Data).indexOf(',') !== -1
+    ? String(base64Data).split(',')[1]
+    : String(base64Data);
+  const bytes = Utilities.base64Decode(cleanB64);
+  const blob = Utilities.newBlob(bytes, mimeType, Date.now() + '_' + fileName);
+
+  let file;
+  if (folderId) {
+    try {
+      file = DriveApp.getFolderById(folderId).createFile(blob);
+    } catch (folderErr) {
+      file = DriveApp.createFile(blob);
+    }
+  } else {
+    file = DriveApp.createFile(blob);
+  }
+
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (permErr) {
+    // Tetap aman karena getReceiptPreview juga menyediakan fallback baca lewat server
+  }
+
+  return {
+    fileId: file.getId(),
+    webViewLink: file.getUrl(),
+    fileName: file.getName(),
+    mimeType: mimeType,
+  };
+}
+
+function computeOverallStatus_(s1, s2) {
+  if (s1 === 'REJECTED') return 'Ditolak';
+  if (s1 === 'APPROVED') return 'Disetujui';
+  if (s2 === 'APPROVED' || s2 === 'REJECTED') return 'Menunggu Admin 1';
+  return 'Menunggu';
+}
+
+function computeOvertimeOverallStatus_(sSup, sHr, supEmail) {
+  const hasSup = Boolean(String(supEmail || '').trim());
+  if (!hasSup) {
+    if (sHr === 'REJECTED') return 'Ditolak HR';
+    if (sHr === 'APPROVED') return 'Disetujui';
+    return 'Menunggu HR';
+  }
+  if (sSup === 'REJECTED') return 'Ditolak Atasan';
+  if (sSup === 'APPROVED') return 'Disetujui';
+  if (sHr === 'APPROVED' || sHr === 'REJECTED') return 'Menunggu Atasan';
+  return 'Menunggu';
+}
+
+function generateClaimId_() {
+  const now = new Date();
+  const y = String(now.getFullYear()).slice(-2);
+  const m = ('0' + (now.getMonth() + 1)).slice(-2);
+  const d = ('0' + now.getDate()).slice(-2);
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return 'RMB-' + y + m + d + '-' + rand;
+}
+
+function generateOvertimeId_() {
+  const now = new Date();
+  const y = String(now.getFullYear()).slice(-2);
+  const m = ('0' + (now.getMonth() + 1)).slice(-2);
+  const d = ('0' + now.getDate()).slice(-2);
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return 'OVT-' + y + m + d + '-' + rand;
+}
+
+function formatCellDate_(val) {
+  if (!val) return '';
+  if (val instanceof Date) return val.toISOString();
+  return String(val);
+}
+
+function formatExpenseDate_(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(val);
+}
+
+function formatTimeCell_(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, Session.getScriptTimeZone(), 'HH:mm');
+  }
+  return String(val).trim();
+}
+
+function formatIdr_(val) {
+  return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+}
+
+function notifyAdminsSafe_(cfg, emailData) {
+  const recipients = [cfg.admin_1_email, cfg.admin_2_email]
+    .filter(function (e) {
+      return e && String(e).indexOf('@') !== -1;
+    })
+    .join(',');
+  if (!recipients) return;
+  try {
+    MailApp.sendEmail(recipients, emailData.subject, emailData.body);
+  } catch (err) {
+    Logger.log('MailApp notification skipped: ' + err);
+  }
+}
+
+function sendDailyPendingDigest() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const cfg = readConfigMap_(ss);
+  const claims = readClaims_(ss);
+  const p1 = [];
+  const p2 = [];
+
+  claims.forEach(function (c) {
+    if (c.overallStatus === 'Disetujui' || c.overallStatus === 'Ditolak') return;
+    const item = c.id + ' — ' + c.employeeName + ' (' + formatIdr_(c.amount) + ')';
+    if (c.statusAdmin1 === 'PENDING') p1.push(item);
+    if (c.statusAdmin2 === 'PENDING' && c.statusAdmin1 === 'PENDING') p2.push(item);
+  });
+
+  if (p1.length && cfg.admin_1_email) {
+    MailApp.sendEmail(
+      cfg.admin_1_email,
+      '[WM.PEEPS] ' + p1.length + ' Klaim Menunggu Persetujuan Anda',
+      'Halo ' + (cfg.admin_1_name || 'Mbak Mia') + ',\\n\\n- ' + p1.join('\\n- ')
+    );
+  }
+  if (p2.length && cfg.admin_2_email) {
+    MailApp.sendEmail(
+      cfg.admin_2_email,
+      '[WM.PEEPS] ' + p2.length + ' Klaim Menunggu Persetujuan Anda',
+      'Halo ' + (cfg.admin_2_name || 'Mas Akbar') + ',\\n\\n- ' + p2.join('\\n- ')
+    );
+  }
+}
+
+function jsonOut_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+`;
+}

@@ -1,0 +1,976 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  CalendarClock,
+  ClipboardList,
+  Clock,
+  FilePlus2,
+  History,
+  LogOut,
+  RefreshCw,
+  Settings,
+  Unplug,
+  UserCheck,
+} from 'lucide-react';
+import { AdminDashboard } from './components/AdminDashboard';
+import { AdminSettingsView } from './components/AdminSettingsView';
+import { ClaimDetailModal } from './components/ClaimDetailModal';
+import { ClaimFormModal } from './components/ClaimFormModal';
+import { EmployeeDashboard } from './components/EmployeeDashboard';
+import { LegalView } from './components/LegalView';
+import { LoginView } from './components/LoginView';
+import { OvertimeDashboard } from './components/OvertimeDashboard';
+import { OvertimeDetailModal } from './components/OvertimeDetailModal';
+import { OvertimeFormModal } from './components/OvertimeFormModal';
+import { SetupView } from './components/SetupView';
+import {
+  getVerifiedIdToken,
+  googleSignIn,
+  initAuth,
+  logout,
+} from './services/firebaseAuth';
+import {
+  clearStoredScriptUrl,
+  getStoredScriptUrl,
+  loadWorkspaceBundle,
+  pingAppsScript,
+  saveConfigValues,
+  saveWhitelistUsers,
+  setStoredScriptUrl,
+  submitAdminDecision,
+  submitNewClaim,
+  submitNewOvertime,
+  submitOvertimeDecision,
+} from './services/googleWorkspace';
+import {
+  AppConfig,
+  ClaimFormPayload,
+  OvertimeFormPayload,
+  OvertimeRecord,
+  ReimbursementClaim,
+  WhitelistUser,
+  WorkspaceBundle,
+} from './types/reimbursement';
+
+type ActiveTab =
+  | 'employee_history'
+  | 'employee_overtime'
+  | 'supervisor_overtime'
+  | 'admin_queue'
+  | 'hr_overtime'
+  | 'admin_settings';
+
+export default function App() {
+  const legalPage =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('page')
+      : null;
+  if (legalPage === 'privacy' || legalPage === 'terms') {
+    return <LegalView page={legalPage} />;
+  }
+  return <MainApp />;
+}
+
+function MainApp() {
+  const [user, setUser] = useState<User | null>(null);
+  const [needsAuth, setNeedsAuth] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [scriptUrl, setScriptUrl] = useState<string>(() =>
+    getStoredScriptUrl()
+  );
+  const [bundle, setBundle] = useState<WorkspaceBundle | null>(null);
+  const [isLoadingData, setIsLoadingData] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('employee_history');
+  const [formOpen, setFormOpen] = useState(false);
+  const [overtimeFormOpen, setOvertimeFormOpen] = useState(false);
+  const [inspectingClaim, setInspectingClaim] =
+    useState<ReimbursementClaim | null>(null);
+  const [inspectingOvertime, setInspectingOvertime] =
+    useState<OvertimeRecord | null>(null);
+  const [isMutating, setIsMutating] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 4000);
+  }, []);
+
+  const refreshWorkspace = useCallback(
+    async (targetUrl: string, currentUser: User) => {
+      if (!targetUrl || !currentUser.email) return;
+
+      setIsLoadingData(true);
+      setDataError(null);
+      try {
+        const idToken = await getVerifiedIdToken();
+        const loaded = await loadWorkspaceBundle(targetUrl, idToken);
+        setBundle(loaded);
+
+        const canReimburseAdmin =
+          loaded.resolvedRole === 'admin_1' ||
+          loaded.resolvedRole === 'admin_2' ||
+          loaded.resolvedRole === 'setup_owner';
+        const canPersonal =
+          loaded.resolvedRole === 'karyawan' ||
+          (loaded.resolvedRole === 'hr_overtime' &&
+            Boolean(loaded.currentUserProfile));
+        const canSettings = canReimburseAdmin || loaded.isHrOvertime;
+        const canHrOvt =
+          loaded.isHrOvertime || loaded.resolvedRole === 'setup_owner';
+
+        setActiveTab((prev) => {
+          const isValid =
+            (prev === 'employee_history' && canPersonal) ||
+            (prev === 'employee_overtime' && canPersonal) ||
+            (prev === 'supervisor_overtime' && loaded.isSupervisor) ||
+            (prev === 'admin_queue' && canReimburseAdmin) ||
+            (prev === 'hr_overtime' && canHrOvt) ||
+            (prev === 'admin_settings' && canSettings);
+          if (isValid) return prev;
+
+          if (
+            loaded.resolvedRole === 'admin_1' ||
+            loaded.resolvedRole === 'admin_2'
+          ) {
+            return 'admin_queue';
+          }
+          if (loaded.resolvedRole === 'hr_overtime') {
+            return 'hr_overtime';
+          }
+          if (loaded.resolvedRole === 'setup_owner') {
+            return 'admin_settings';
+          }
+          return 'employee_history';
+        });
+      } catch (err) {
+        setDataError(
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat data dari backend Kode.gs.'
+        );
+      } finally {
+        setIsLoadingData(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (authedUser) => {
+        setUser(authedUser);
+        setNeedsAuth(false);
+        const url = getStoredScriptUrl();
+        if (url) {
+          setScriptUrl(url);
+          refreshWorkspace(url, authedUser);
+        }
+      },
+      () => {
+        setNeedsAuth(true);
+        setBundle(null);
+      }
+    );
+    return () => unsubscribe();
+  }, [refreshWorkspace]);
+
+  const handleLogin = async () => {
+    setIsLoggingIn(true);
+    setAuthError(null);
+    try {
+      const authedUser = await googleSignIn();
+      setUser(authedUser);
+      setNeedsAuth(false);
+      const url = getStoredScriptUrl();
+      if (url) {
+        setScriptUrl(url);
+        await refreshWorkspace(url, authedUser);
+      }
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal masuk dengan Google. Pastikan pop-up diizinkan.'
+      );
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    setUser(null);
+    setBundle(null);
+    setNeedsAuth(true);
+  };
+
+  const handleConnectScriptUrl = async (newUrl: string) => {
+    if (!user) return;
+    setIsLoadingData(true);
+    setDataError(null);
+    try {
+      await pingAppsScript(newUrl);
+      setStoredScriptUrl(newUrl);
+      setScriptUrl(newUrl);
+      await refreshWorkspace(newUrl, user);
+      showToast('Berhasil terhubung ke backend Kode.gs.');
+    } catch (err) {
+      setDataError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal terhubung ke URL Web App Kode.gs.'
+      );
+      setIsLoadingData(false);
+    }
+  };
+
+  const handleDisconnectScriptUrl = () => {
+    clearStoredScriptUrl();
+    setScriptUrl('');
+    setBundle(null);
+    setDataError(null);
+  };
+
+  const handleSubmitClaim = async (
+    payload: ClaimFormPayload,
+    _claimToRevise: ReimbursementClaim | null
+  ) => {
+    if (!user?.email || !bundle) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      const claimId = await submitNewClaim(scriptUrl, idToken, payload);
+      showToast(`Pengajuan ${claimId} berhasil disimpan ke Spreadsheet.`);
+      setFormOpen(false);
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal mengirim pengajuan.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleAdminDecision = async (
+    claim: ReimbursementClaim,
+    _adminSlot: 'admin_1' | 'admin_2',
+    decision: 'APPROVED' | 'REJECTED',
+    note: string
+  ) => {
+    if (!user) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      await submitAdminDecision(scriptUrl, idToken, claim.id, decision, note);
+      showToast(
+        decision === 'APPROVED'
+          ? `Klaim ${claim.id} berhasil disetujui.`
+          : `Klaim ${claim.id} dikembalikan ke karyawan untuk revisi.`
+      );
+      setInspectingClaim(null);
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal menyimpan keputusan admin.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleSubmitOvertime = async (payload: OvertimeFormPayload) => {
+    if (!user?.email || !bundle) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      const overtimeId = await submitNewOvertime(scriptUrl, idToken, payload);
+      showToast(`Pengajuan overtime ${overtimeId} berhasil disimpan ke Spreadsheet.`);
+      setOvertimeFormOpen(false);
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal mengirim pengajuan overtime.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleOvertimeDecision = async (
+    overtime: OvertimeRecord,
+    actorType: 'supervisor' | 'hr',
+    decision: 'APPROVED' | 'REJECTED',
+    note: string
+  ) => {
+    if (!user) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      await submitOvertimeDecision(
+        scriptUrl,
+        idToken,
+        overtime.id,
+        actorType,
+        decision,
+        note
+      );
+      showToast(
+        decision === 'APPROVED'
+          ? `Overtime ${overtime.id} berhasil disetujui.`
+          : `Overtime ${overtime.id} telah ditolak.`
+      );
+      setInspectingOvertime(null);
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan keputusan overtime.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleSaveConfig = async (nextConfig: AppConfig) => {
+    if (!user) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      await saveConfigValues(scriptUrl, idToken, nextConfig);
+      showToast('Konfigurasi Admin & Drive berhasil disimpan ke Spreadsheet.');
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleSaveUsers = async (nextUsers: WhitelistUser[]) => {
+    if (!user) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      await saveWhitelistUsers(scriptUrl, idToken, nextUsers);
+      showToast('Daftar email karyawan berhasil diperbarui di Spreadsheet.');
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal menyimpan daftar pengguna.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const currentEmailLower = (user?.email || '').toLowerCase();
+
+  const myPersonalClaims = useMemo(
+    () =>
+      (bundle?.claims || []).filter(
+        (c) => c.employeeEmail.toLowerCase() === currentEmailLower
+      ),
+    [bundle?.claims, currentEmailLower]
+  );
+
+  const myPersonalOvertimes = useMemo(
+    () =>
+      (bundle?.overtimes || []).filter(
+        (o) => o.employeeEmail.toLowerCase() === currentEmailLower
+      ),
+    [bundle?.overtimes, currentEmailLower]
+  );
+
+  const subordinateEmailSet = useMemo(() => {
+    const set = new Set<string>();
+    (bundle?.users || []).forEach((u) => {
+      if (
+        u.active &&
+        (u.supervisorEmail || '').toLowerCase() === currentEmailLower
+      ) {
+        set.add(u.email.toLowerCase());
+      }
+    });
+    return set;
+  }, [bundle?.users, currentEmailLower]);
+
+  const supervisorOvertimes = useMemo(
+    () =>
+      (bundle?.overtimes || []).filter(
+        (o) =>
+          o.supervisorEmail.toLowerCase() === currentEmailLower ||
+          subordinateEmailSet.has(o.employeeEmail.toLowerCase())
+      ),
+    [bundle?.overtimes, currentEmailLower, subordinateEmailSet]
+  );
+
+  const supervisorPendingCount = useMemo(
+    () =>
+      supervisorOvertimes.filter(
+        (o) =>
+          o.overallStatus !== 'Disetujui' &&
+          o.overallStatus !== 'Ditolak Atasan' &&
+          o.overallStatus !== 'Ditolak HR' &&
+          o.statusSupervisor === 'PENDING'
+      ).length,
+    [supervisorOvertimes]
+  );
+
+  const hrOvertimePendingCount = useMemo(() => {
+    const usersByEmail = new Map<string, WhitelistUser>();
+    (bundle?.users || []).forEach((u) =>
+      usersByEmail.set(u.email.toLowerCase(), u)
+    );
+    return (bundle?.overtimes || []).filter((o) => {
+      if (
+        o.overallStatus === 'Disetujui' ||
+        o.overallStatus === 'Ditolak Atasan' ||
+        o.overallStatus === 'Ditolak HR'
+      ) {
+        return false;
+      }
+      const profile = usersByEmail.get(o.employeeEmail.toLowerCase());
+      const supEmail = (
+        o.supervisorEmail ||
+        profile?.supervisorEmail ||
+        ''
+      )
+        .toLowerCase()
+        .trim();
+      const hasSup = Boolean(
+        supEmail && supEmail !== o.employeeEmail.toLowerCase().trim()
+      );
+      return (
+        o.statusHr === 'PENDING' &&
+        (!hasSup || o.statusSupervisor === 'PENDING')
+      );
+    }).length;
+  }, [bundle?.overtimes, bundle?.users]);
+
+  if (needsAuth || !user) {
+    return (
+      <LoginView
+        onLogin={handleLogin}
+        isLoggingIn={isLoggingIn}
+        errorMessage={authError}
+        hasLinkedBackend={Boolean(scriptUrl)}
+      />
+    );
+  }
+
+  if (!scriptUrl || (!bundle && !isLoadingData && dataError)) {
+    return (
+      <SetupView
+        mode="needs_script_url"
+        userEmail={user.email || ''}
+        userName={user.displayName || user.email || ''}
+        currentScriptUrl={scriptUrl}
+        isLoading={isLoadingData}
+        errorMessage={dataError}
+        onConnectScriptUrl={handleConnectScriptUrl}
+        onRetryLoad={() => refreshWorkspace(scriptUrl, user)}
+        onDisconnectScriptUrl={handleDisconnectScriptUrl}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (bundle?.resolvedRole === 'unregistered') {
+    return (
+      <SetupView
+        mode="unregistered"
+        userEmail={user.email || ''}
+        userName={user.displayName || user.email || ''}
+        currentScriptUrl={scriptUrl}
+        isLoading={isLoadingData}
+        errorMessage={dataError}
+        onConnectScriptUrl={handleConnectScriptUrl}
+        onRetryLoad={() => refreshWorkspace(scriptUrl, user)}
+        onDisconnectScriptUrl={handleDisconnectScriptUrl}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  const role = bundle?.resolvedRole || 'karyawan';
+  const isSupervisor = Boolean(bundle?.isSupervisor);
+  const isHrOvertime = Boolean(bundle?.isHrOvertime);
+  const canViewReimbursementAdmin =
+    role === 'admin_1' || role === 'admin_2' || role === 'setup_owner';
+  const canManageSettings = canViewReimbursementAdmin || isHrOvertime;
+  const canViewPersonalTabs =
+    role === 'karyawan' ||
+    (role === 'hr_overtime' && Boolean(bundle?.currentUserProfile));
+  const canViewHrOvertime = isHrOvertime || role === 'setup_owner';
+
+  const admin1Name = bundle?.config.admin1Name || 'Mbak Mia';
+  const admin2Name = bundle?.config.admin2Name || 'Mas Akbar';
+  const hrOvertimeName = bundle?.config.hrOvertimeName || admin1Name;
+
+  const roleDisplayLabel =
+    role === 'admin_1'
+      ? `Admin 1 · ${admin1Name}`
+      : role === 'admin_2'
+      ? `Admin 2 · ${admin2Name}`
+      : role === 'hr_overtime'
+      ? `HR Overtime · ${hrOvertimeName}`
+      : role === 'setup_owner'
+      ? 'Setup Owner'
+      : isSupervisor
+      ? 'Karyawan · Atasan'
+      : 'Karyawan';
+
+  const currentBreadcrumb =
+    activeTab === 'admin_queue'
+      ? 'Daftar Reimbursement'
+      : activeTab === 'hr_overtime'
+      ? `Daftar Overtime HR (${hrOvertimeName})`
+      : activeTab === 'supervisor_overtime'
+      ? 'Persetujuan Overtime Tim'
+      : activeTab === 'employee_overtime'
+      ? 'Riwayat Overtime Saya'
+      : activeTab === 'admin_settings'
+      ? 'Pengaturan, Whitelist & Kode.gs'
+      : 'Riwayat Reimbursement Saya';
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-[#272422] flex flex-col md:flex-row">
+      {/* Left Sidebar (#0a172e Midnight Navy) */}
+      <aside className="w-full md:w-[252px] shrink-0 bg-[#0a172e] text-white flex flex-col justify-between">
+        <div>
+          <div className="border-b border-white/10 px-6 py-5">
+            <span className="font-display text-xl font-bold tracking-tight text-white">
+              WM.PEEPS
+            </span>
+          </div>
+
+          <nav className="p-4 space-y-1.5" aria-label="Navigasi utama">
+            {canViewPersonalTabs && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('employee_history')}
+                  className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                    activeTab === 'employee_history'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <History className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                  <span>Riwayat Reimbursement</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('employee_overtime')}
+                  className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                    activeTab === 'employee_overtime'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <Clock className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                  <span>Overtime Saya</span>
+                </button>
+              </>
+            )}
+
+            {isSupervisor && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('supervisor_overtime')}
+                className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'supervisor_overtime'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <UserCheck className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                  <span className="truncate">Overtime Tim</span>
+                </span>
+                {supervisorPendingCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold text-[#fde7c2] tabular-nums">
+                    {supervisorPendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {canViewReimbursementAdmin && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('admin_queue')}
+                className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'admin_queue'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <ClipboardList className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                <span>Daftar Reimbursement</span>
+              </button>
+            )}
+
+            {canViewHrOvertime && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('hr_overtime')}
+                className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'hr_overtime'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <CalendarClock className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                  <span className="truncate">Daftar Overtime (HR)</span>
+                </span>
+                {hrOvertimePendingCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold text-[#fde7c2] tabular-nums">
+                    {hrOvertimePendingCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {canManageSettings && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('admin_settings')}
+                className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
+                  activeTab === 'admin_settings'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <Settings className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                <span>Pengaturan & Whitelist</span>
+              </button>
+            )}
+          </nav>
+        </div>
+
+        {/* Account Footer in Sidebar */}
+        <div className="border-t border-white/10 p-4 space-y-3">
+          <div className="px-2 space-y-0.5">
+            <p className="truncate text-xs font-semibold text-white">
+              {bundle?.currentUserProfile?.fullName ||
+                user.displayName ||
+                user.email}
+            </p>
+            <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+            {bundle?.currentUserProfile &&
+              (bundle.currentUserProfile.jobPosition ||
+                bundle.currentUserProfile.branchName) && (
+                <p className="truncate text-[11px] text-slate-300">
+                  {[
+                    bundle.currentUserProfile.jobPosition,
+                    bundle.currentUserProfile.branchName,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            <p className="text-[11px] font-medium text-[#fde7c2] pt-0.5">
+              {roleDisplayLabel}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            {canManageSettings && (
+              <button
+                type="button"
+                onClick={handleDisconnectScriptUrl}
+                title="Ganti URL Web App Kode.gs"
+                className="inline-flex items-center justify-center rounded-md border border-white/15 px-2.5 py-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+              >
+                <Unplug className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white whitespace-nowrap"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar Contract: Breadcrumb on left, primary action on right */}
+        <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between gap-6">
+          <div className="min-w-0 flex items-center gap-2.5 text-sm">
+            <span className="font-semibold text-[#033367] whitespace-nowrap">
+              {roleDisplayLabel}
+            </span>
+            <span className="text-slate-300">/</span>
+            <h1 className="truncate font-display text-base font-bold text-[#0a172e]">
+              {currentBreadcrumb}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => refreshWorkspace(scriptUrl, user)}
+              disabled={isLoadingData}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isLoadingData ? 'animate-spin' : ''}`}
+              />
+              <span>Sinkronkan</span>
+            </button>
+
+            {canViewPersonalTabs && activeTab === 'employee_history' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFormOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                <span>Ajukan Reimbursement</span>
+              </button>
+            )}
+
+            {canViewPersonalTabs && activeTab === 'employee_overtime' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOvertimeFormOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                <span>Ajukan Overtime</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Main Viewport */}
+        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto space-y-5">
+          {toastMessage && (
+            <div
+              role="status"
+              className="rounded-md border border-[#ef8423]/40 bg-[#fde7c2] px-4 py-3 text-xs font-semibold text-[#272422]"
+            >
+              {toastMessage}
+            </div>
+          )}
+
+          {dataError && (
+            <div
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#DC2626]"
+            >
+              {dataError}
+            </div>
+          )}
+
+          {canViewReimbursementAdmin &&
+            (!bundle?.config.admin1Email || !bundle?.config.admin2Email) &&
+            activeTab !== 'admin_settings' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#fde7c2] px-4 py-3 text-xs text-[#272422]">
+                <span>
+                  Email <strong>{admin1Name}</strong> dan/atau{' '}
+                  <strong>{admin2Name}</strong> belum diisi di konfigurasi. Atur email
+                  admin dan daftar karyawan di menu Pengaturan.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('admin_settings')}
+                  className="font-bold text-[#033367] hover:underline whitespace-nowrap"
+                >
+                  Buka Pengaturan
+                </button>
+              </div>
+            )}
+
+          {/* Strictly Role-Separated Views */}
+          {activeTab === 'employee_history' && canViewPersonalTabs ? (
+            <EmployeeDashboard
+              claims={myPersonalClaims}
+              admin1Name={admin1Name}
+              admin2Name={admin2Name}
+              isLoading={isLoadingData && !bundle}
+              onOpenNewClaim={() => {
+                setFormOpen(true);
+              }}
+              onInspectClaim={(claim) => setInspectingClaim(claim)}
+            />
+          ) : activeTab === 'employee_overtime' && canViewPersonalTabs ? (
+            <OvertimeDashboard
+              mode="employee"
+              overtimes={myPersonalOvertimes}
+              users={bundle?.users || []}
+              currentUserEmail={user.email || ''}
+              scriptUrl={scriptUrl}
+              hrName={hrOvertimeName}
+              isLoading={isLoadingData && !bundle}
+              onOpenNewOvertime={() => setOvertimeFormOpen(true)}
+              onInspectOvertime={(ot) => setInspectingOvertime(ot)}
+            />
+          ) : activeTab === 'supervisor_overtime' && isSupervisor ? (
+            <OvertimeDashboard
+              mode="supervisor"
+              overtimes={supervisorOvertimes}
+              users={bundle?.users || []}
+              currentUserEmail={user.email || ''}
+              scriptUrl={scriptUrl}
+              hrName={hrOvertimeName}
+              isLoading={isLoadingData && !bundle}
+              onInspectOvertime={(ot) => setInspectingOvertime(ot)}
+            />
+          ) : activeTab === 'hr_overtime' && canViewHrOvertime ? (
+            <OvertimeDashboard
+              mode="hr"
+              overtimes={bundle?.overtimes || []}
+              users={bundle?.users || []}
+              currentUserEmail={user.email || ''}
+              scriptUrl={scriptUrl}
+              hrName={hrOvertimeName}
+              isLoading={isLoadingData && !bundle}
+              onInspectOvertime={(ot) => setInspectingOvertime(ot)}
+            />
+          ) : activeTab === 'admin_settings' && canManageSettings && bundle ? (
+            <AdminSettingsView
+              config={bundle.config}
+              users={bundle.users}
+              scriptUrl={scriptUrl}
+              isSaving={isMutating}
+              onSaveConfig={handleSaveConfig}
+              onSaveUsers={handleSaveUsers}
+            />
+          ) : canViewReimbursementAdmin ? (
+            <AdminDashboard
+              claims={bundle?.claims || []}
+              users={bundle?.users || []}
+              scriptUrl={scriptUrl}
+              role={role}
+              admin1Name={admin1Name}
+              admin2Name={admin2Name}
+              isLoading={isLoadingData && !bundle}
+              onInspectClaim={(claim) => setInspectingClaim(claim)}
+            />
+          ) : (
+            <OvertimeDashboard
+              mode={canViewHrOvertime ? 'hr' : 'employee'}
+              overtimes={bundle?.overtimes || []}
+              users={bundle?.users || []}
+              currentUserEmail={user.email || ''}
+              scriptUrl={scriptUrl}
+              hrName={hrOvertimeName}
+              isLoading={isLoadingData && !bundle}
+              onOpenNewOvertime={() => setOvertimeFormOpen(true)}
+              onInspectOvertime={(ot) => setInspectingOvertime(ot)}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Employee Claim Submission Modal */}
+      {canViewPersonalTabs && (
+        <ClaimFormModal
+          open={formOpen}
+          editingClaim={null}
+          admin1Name={admin1Name}
+          admin2Name={admin2Name}
+          isSubmitting={isMutating}
+          onClose={() => {
+            setFormOpen(false);
+          }}
+          onSubmit={handleSubmitClaim}
+        />
+      )}
+
+      {/* Employee Overtime Submission Modal */}
+      {canViewPersonalTabs && (
+        <OvertimeFormModal
+          open={overtimeFormOpen}
+          currentUserProfile={bundle?.currentUserProfile || null}
+          hrName={hrOvertimeName}
+          isSubmitting={isMutating}
+          onClose={() => {
+            setOvertimeFormOpen(false);
+          }}
+          onSubmit={handleSubmitOvertime}
+        />
+      )}
+
+      {/* Claim Detail & Receipt Preview Modal */}
+      <ClaimDetailModal
+        claim={inspectingClaim}
+        employeeProfile={
+          inspectingClaim
+            ? bundle?.users.find(
+                (u) =>
+                  u.email.toLowerCase() ===
+                  inspectingClaim.employeeEmail.toLowerCase()
+              ) || null
+            : null
+        }
+        scriptUrl={scriptUrl}
+        role={role}
+        admin1Name={admin1Name}
+        admin2Name={admin2Name}
+        isUpdating={isMutating}
+        onClose={() => setInspectingClaim(null)}
+        onAdminDecision={handleAdminDecision}
+      />
+
+      {/* Overtime Detail & Evidence Preview Modal */}
+      <OvertimeDetailModal
+        overtime={inspectingOvertime}
+        employeeProfile={
+          inspectingOvertime
+            ? bundle?.users.find(
+                (u) =>
+                  u.email.toLowerCase() ===
+                  inspectingOvertime.employeeEmail.toLowerCase()
+              ) || null
+            : null
+        }
+        supervisorName={
+          inspectingOvertime?.supervisorEmail
+            ? bundle?.users.find(
+                (u) =>
+                  u.email.toLowerCase() ===
+                  inspectingOvertime.supervisorEmail.toLowerCase()
+              )?.fullName || inspectingOvertime.supervisorEmail
+            : undefined
+        }
+        currentUserEmail={user.email || ''}
+        scriptUrl={scriptUrl}
+        role={role}
+        isHrOvertime={isHrOvertime}
+        hrName={hrOvertimeName}
+        isUpdating={isMutating}
+        onClose={() => setInspectingOvertime(null)}
+        onOvertimeDecision={handleOvertimeDecision}
+      />
+    </div>
+  );
+}

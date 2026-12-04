@@ -1,0 +1,6 @@
+{
+  "name": "WM.PEEPS Reimbursement",
+  "description": "Aplikasi pengajuan dan persetujuan reimbursement karyawan WM.PEEPS dengan alur dual-approval admin berbasis Google Sheets, Google Drive, Apps Script, dan Google OAuth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
