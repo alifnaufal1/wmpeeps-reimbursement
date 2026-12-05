@@ -28,15 +28,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </span>
           </div>
 
-          <div className="mt-12 lg:mt-16 max-w-md space-y-6">
+          <div className="mt-12 lg:mt-16 max-w-md">
             <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
               Pengajuan dan Persetujuan Reimbursement Terpusat
             </h1>
-            <p className="text-sm lg:text-base leading-relaxed text-slate-300">
-              Terhubung ke Google Spreadsheet perusahaan melalui backend Google Apps
-              Script (<span className="font-mono text-[#fde7c2]">Kode.gs</span>) dengan
-              verifikasi dua admin dan privasi penuh antar karyawan.
-            </p>
           </div>
         </div>
 
