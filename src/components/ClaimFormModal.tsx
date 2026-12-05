@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { FileText, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
 import {
   ClaimFormPayload,
   EXPENSE_CATEGORIES,
@@ -401,13 +401,16 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="rounded-md bg-[#ef8423] px-5 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#ef8423] px-5 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
               >
-                {isSubmitting
-                  ? 'Mengunggah...'
-                  : editingClaim
-                  ? 'Kirim Revisi'
-                  : 'Kirim Pengajuan'}
+                {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {isSubmitting
+                    ? 'Mengunggah...'
+                    : editingClaim
+                    ? 'Kirim Revisi'
+                    : 'Kirim Pengajuan'}
+                </span>
               </button>
             </div>
           </form>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock, FileText, Image as ImageIcon, Upload, X } from 'lucide-react';
+import { Clock, FileText, Image as ImageIcon, Loader2, Upload, X } from 'lucide-react';
 import { OvertimeFormPayload, WhitelistUser } from '../types/reimbursement';
 import {
   calculateOvertimeDuration,
@@ -93,9 +93,9 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
       setFormError('Tanggal overtime wajib diisi.');
       return;
     }
-    if (!startTime || !endTime || duration.minutes <= 0) {
+    if (!startTime || !endTime || duration.isInvalidRange || duration.minutes <= 0) {
       setFormError(
-        'Jam mulai dan jam selesai harus valid dengan durasi minimal 1 menit.'
+        'Jam Selesai harus setelah Jam Mulai (tidak boleh sebelum atau sama dengan Jam Mulai).'
       );
       return;
     }
@@ -212,31 +212,51 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
                 <input
                   id="overtime-end-time"
                   type="time"
+                  min={startTime}
                   required
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums text-[#0a172e] focus:border-[#ef8423] focus:outline-none"
+                  className={`w-full rounded-md border px-3 py-2 font-mono text-sm tabular-nums focus:outline-none ${
+                    duration.isInvalidRange
+                      ? 'border-[#DC2626] bg-red-50/40 text-[#DC2626] focus:border-[#DC2626]'
+                      : 'border-slate-300 text-[#0a172e] focus:border-[#ef8423]'
+                  }`}
                 />
               </div>
             </div>
 
+            {duration.isInvalidRange && (
+              <p className="text-xs font-medium text-[#DC2626] -mt-2">
+                Jam Selesai tidak boleh sebelum atau sama dengan Jam Mulai.
+              </p>
+            )}
+
             <div
               className={`rounded-md border px-4 py-3 flex items-center justify-between gap-3 ${
-                duration.minutes > 0
+                duration.isInvalidRange
+                  ? 'border-red-200 bg-red-50'
+                  : duration.minutes > 0
                   ? 'border-[#ef8423]/40 bg-[#fde7c2]/70'
                   : 'border-slate-200 bg-slate-50'
               }`}
             >
               <div className="flex items-center gap-2 text-xs text-[#272422]">
-                <Clock className="h-4 w-4 text-[#ef8423] shrink-0" />
+                <Clock
+                  className={`h-4 w-4 shrink-0 ${
+                    duration.isInvalidRange ? 'text-[#DC2626]' : 'text-[#ef8423]'
+                  }`}
+                />
                 <span>
-                  Durasi Terhitung Otomatis
-                  {duration.crossesMidnight && (
-                    <span className="text-slate-600"> (melewati 00:00)</span>
-                  )}
+                  {duration.isInvalidRange
+                    ? 'Rentang jam overtime tidak valid'
+                    : 'Durasi Terhitung Otomatis'}
                 </span>
               </div>
-              <span className="font-mono text-sm font-bold text-[#0a172e] tabular-nums whitespace-nowrap">
+              <span
+                className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${
+                  duration.isInvalidRange ? 'text-[#DC2626]' : 'text-[#0a172e]'
+                }`}
+              >
                 {duration.minutes > 0
                   ? `${formatDurationId(duration.minutes)} · ${formatHoursDecimal(duration.minutes)}`
                   : '0 menit'}
@@ -325,10 +345,11 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="rounded-md bg-[#ef8423] px-5 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
+                disabled={isSubmitting || duration.isInvalidRange}
+                className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-5 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
               >
-                {isSubmitting ? 'Mengunggah...' : 'Kirim Overtime'}
+                {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{isSubmitting ? 'Mengunggah...' : 'Kirim Overtime'}</span>
               </button>
             </div>
           </form>

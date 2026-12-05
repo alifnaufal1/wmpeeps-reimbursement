@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * WM.PEEPS REIMBURSEMENT & OVERTIME — GOOGLE APPS SCRIPT BACKEND (Kode.gs)
+ * People Space REIMBURSEMENT & OVERTIME — GOOGLE APPS SCRIPT BACKEND (Kode.gs)
  * ============================================================================
  * Cara Pemasangan (1 Kali Setup):
  * 1. Buat Google Spreadsheet baru (atau buka Spreadsheet yang sudah ada).
@@ -9,10 +9,10 @@
  * 4. Pilih fungsi "setupSpreadsheet" di toolbar atas -> klik Run (izinkan akses).
  *    Fungsi ini otomatis membuat tab Reimbursements, Overtimes, Users, Config & folder Drive.
  * 5. Klik Deploy -> New deployment -> pilih Type: Web app:
- *    - Description   : WM.PEEPS Backend
+ *    - Description   : People Space Backend
  *    - Execute as    : Me (email Anda / pemilik Spreadsheet)
  *    - Who has access: Anyone (akses tetap dikunci oleh verifikasi token Google!)
- * 6. Salin Web App URL (berakhiran /exec) dan tempel ke aplikasi web WM.PEEPS.
+ * 6. Salin Web App URL (berakhiran /exec) dan tempel ke aplikasi web People Space.
  * 7. Bulking data HR: langsung tempel tabel HR ke tab "Users" dengan kolom:
  *    Full Name | Organization | Job Position | Job Level | Email | Branch Name
  *    (kolom opsional Role, Active & Supervisor Email otomatis menyesuaikan).
@@ -27,8 +27,8 @@ const APP_DEFAULTS = {
   SHEET_OVERTIMES: 'Overtimes',
   SHEET_USERS: 'Users',
   SHEET_CONFIG: 'Config',
-  DEFAULT_FOLDER_NAME: 'WM.PEEPS - Bukti Reimbursement',
-  DEFAULT_OVERTIME_FOLDER_NAME: 'WM.PEEPS - Bukti Overtime',
+  DEFAULT_FOLDER_NAME: 'People Space - Bukti Reimbursement',
+  DEFAULT_OVERTIME_FOLDER_NAME: 'People Space - Bukti Overtime',
   ADMIN_1_DEFAULT_NAME: 'Mbak Mia',
   ADMIN_1_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('ADMIN_1_EMAIL') ||
@@ -164,7 +164,7 @@ const OVT_COL = {
 
 function onOpen() {
   SpreadsheetApp.getUi()
-    .createMenu('WM.PEEPS')
+    .createMenu('People Space')
     .addItem('Inisialisasi Sheet & Folder Drive', 'setupSpreadsheet')
     .addItem('Rapikan Format Kolom Rupiah', 'formatReimbursementSheet')
     .addItem('Kirim Pengingat Harian ke Admin', 'sendDailyPendingDigest')
@@ -193,7 +193,7 @@ function setupSpreadsheet() {
   if (!cfg.owner_email && ownerEmail) {
     upsertConfigKey_(ss, 'owner_email', ownerEmail);
   }
-  if (!cfg.company_name) upsertConfigKey_(ss, 'company_name', 'WM.PEEPS');
+  if (!cfg.company_name) upsertConfigKey_(ss, 'company_name', 'People Space');
   upsertConfigKey_(ss, 'admin_1_name', cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME);
   upsertConfigKey_(ss, 'admin_1_email', cfg.admin_1_email || APP_DEFAULTS.ADMIN_1_DEFAULT_EMAIL);
   upsertConfigKey_(ss, 'admin_2_name', cfg.admin_2_name || APP_DEFAULTS.ADMIN_2_DEFAULT_NAME);
@@ -237,7 +237,7 @@ function formatReimbursementSheet() {
 function doGet() {
   return jsonOut_({
     ok: true,
-    service: 'WM.PEEPS Reimbursement & Overtime Apps Script Backend',
+    service: 'People Space Reimbursement & Overtime Apps Script Backend',
     timestamp: new Date().toISOString(),
   });
 }
@@ -379,7 +379,7 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
     spreadsheetId: ss.getId(),
     driveFolderId: cfg.drive_folder_id || '',
     overtimeDriveFolderId: cfg.overtime_drive_folder_id || cfg.drive_folder_id || '',
-    companyName: cfg.company_name || 'WM.PEEPS',
+    companyName: cfg.company_name || 'People Space',
     admin1Email: !canManageAdminSettings ? '' : (cfg.admin_1_email || '').toLowerCase(),
     admin1Name: cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME,
     admin2Email: !canManageAdminSettings ? '' : (cfg.admin_2_email || '').toLowerCase(),
@@ -540,7 +540,7 @@ function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
   ]]);
 
   notifyAdminsSafe_(cfg, {
-    subject: '[WM.PEEPS] Pengajuan Baru ' + claimId + ' — ' + employeeName,
+    subject: '[People Space] Pengajuan Baru ' + claimId + ' — ' + employeeName,
     body:
       'Terdapat pengajuan reimbursement baru yang menunggu persetujuan Admin 1:\n\n' +
       '- ID Klaim: ' + claimId + '\n' +
@@ -628,7 +628,7 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
   ]]);
 
   notifyAdminsSafe_(cfg, {
-    subject: '[WM.PEEPS] Revisi Klaim ' + claimId + ' (Revisi ke-' + nextRevision + ')',
+    subject: '[People Space] Revisi Klaim ' + claimId + ' (Revisi ke-' + nextRevision + ')',
     body:
       'Karyawan telah mengirim revisi klaim ' + claimId + '. Status admin direset ke PENDING untuk tinjauan ulang.',
   });
@@ -679,7 +679,7 @@ function handleAdminDecision_(ss, cfg, resolvedRole, payload) {
     try {
       MailApp.sendEmail(
         empEmail,
-        '[WM.PEEPS] Update Klaim ' + claimId + ': ' + overall,
+        '[People Space] Update Klaim ' + claimId + ': ' + overall,
         'Halo ' + row[COL.EMPLOYEE_NAME - 1] + ',\n\n' +
           'Status klaim ' + claimId + ' (' + formatIdr_(row[COL.AMOUNT - 1]) + ') kini: ' + overall + '.\n' +
           (note ? 'Catatan admin: ' + note + '\n' : '')
@@ -732,10 +732,10 @@ function computeOvertimeDurationServer_(startTime, endTime) {
   }
   const startMin = sh * 60 + sm;
   const endMin = eh * 60 + em;
-  if (startMin === endMin) {
-    throw new Error('Jam selesai harus berbeda dari jam mulai.');
+  if (endMin <= startMin) {
+    throw new Error('Jam selesai harus setelah jam mulai.');
   }
-  const diffMin = endMin < startMin ? 24 * 60 - startMin + endMin : endMin - startMin;
+  const diffMin = endMin - startMin;
   return {
     minutes: diffMin,
     hours: Number((diffMin / 60).toFixed(2)),
@@ -823,7 +823,7 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     try {
       MailApp.sendEmail(
         notifyRecipient,
-        '[WM.PEEPS] Pengajuan Overtime ' + overtimeId + ' — ' + employeeName,
+        '[People Space] Pengajuan Overtime ' + overtimeId + ' — ' + employeeName,
         'Terdapat pengajuan overtime baru yang menunggu persetujuan Anda (' +
           (hasSupervisor ? 'Atasan Langsung' : 'HR') +
           '):\n\n' +
@@ -935,7 +935,7 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
       const hrActionText = decision === 'APPROVED' ? 'menyetujui' : 'menolak';
       MailApp.sendEmail(
         effectiveSupEmail,
-        '[WM.PEEPS] Overtime ' + overtimeId + ' Menunggu Persetujuan Atasan',
+        '[People Space] Overtime ' + overtimeId + ' Menunggu Persetujuan Atasan',
         'HR telah ' +
           hrActionText +
           ' pengajuan overtime ' +
@@ -957,7 +957,7 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
     try {
       MailApp.sendEmail(
         empEmail,
-        '[WM.PEEPS] Update Overtime ' + overtimeId + ': ' + overall,
+        '[People Space] Update Overtime ' + overtimeId + ': ' + overall,
         'Halo ' + empName + ',\n\n' +
           'Status pengajuan overtime ' + overtimeId + ' (' +
           Number(row[OVT_COL.DURATION_HOURS - 1] || 0).toFixed(2) +
@@ -1036,7 +1036,7 @@ function handleSaveConfig_(ss, nextCfg) {
       'overtime_drive_folder_id',
       String(nextCfg.overtimeDriveFolderId || existing.overtime_drive_folder_id || '').trim(),
     ],
-    ['company_name', String(nextCfg.companyName || 'WM.PEEPS').trim()],
+    ['company_name', String(nextCfg.companyName || 'People Space').trim()],
     ['admin_1_name', String(nextCfg.admin1Name || 'Mbak Mia').trim()],
     ['admin_1_email', String(nextCfg.admin1Email || '').toLowerCase().trim()],
     ['admin_2_name', String(nextCfg.admin2Name || 'Mas Akbar').trim()],
@@ -1197,7 +1197,7 @@ function seedInitialUsers_(ss) {
   const initialRows = [
     ['Admin 1 (Mbak Mia Dev)', 'Management', 'Admin 1', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
     ['Admin 2 & Atasan (Vincent)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Pusat', 'admin_2', true, ''],
-    ['HR Overtime (WM.PEEPS)', 'People & HR', 'HR', 'Lead', hrEmail, 'Pusat', 'hr_overtime', true, ''],
+    ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Pusat', 'hr_overtime', true, ''],
     ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Pusat', 'karyawan', true, admin2Email],
   ];
 
@@ -1546,14 +1546,14 @@ function sendDailyPendingDigest() {
   if (p1.length && cfg.admin_1_email) {
     MailApp.sendEmail(
       cfg.admin_1_email,
-      '[WM.PEEPS] ' + p1.length + ' Klaim Menunggu Persetujuan Anda',
+      '[People Space] ' + p1.length + ' Klaim Menunggu Persetujuan Anda',
       'Halo ' + (cfg.admin_1_name || 'Mbak Mia') + ',\n\n- ' + p1.join('\n- ')
     );
   }
   if (p2.length && cfg.admin_2_email) {
     MailApp.sendEmail(
       cfg.admin_2_email,
-      '[WM.PEEPS] ' + p2.length + ' Klaim Menunggu Persetujuan Anda',
+      '[People Space] ' + p2.length + ' Klaim Menunggu Persetujuan Anda',
       'Halo ' + (cfg.admin_2_name || 'Mas Akbar') + ',\n\n- ' + p2.join('\n- ')
     );
   }

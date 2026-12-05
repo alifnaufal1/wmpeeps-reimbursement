@@ -556,7 +556,7 @@ function MainApp() {
         <div>
           <div className="border-b border-white/10 px-6 py-5">
             <span className="font-display text-xl font-bold tracking-tight text-white">
-              WM.PEEPS
+              People Space
             </span>
           </div>
 
@@ -816,6 +816,7 @@ function MainApp() {
               admin1Name={admin1Name}
               admin2Name={admin2Name}
               isLoading={isLoadingData && !bundle}
+              isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewClaim={() => {
                 setFormOpen(true);
               }}
@@ -830,6 +831,7 @@ function MainApp() {
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               isLoading={isLoadingData && !bundle}
+              isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewOvertime={() => setOvertimeFormOpen(true)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
             />
@@ -842,6 +844,7 @@ function MainApp() {
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               isLoading={isLoadingData && !bundle}
+              isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
             />
           ) : activeTab === 'hr_overtime' && canViewHrOvertime ? (
@@ -853,6 +856,7 @@ function MainApp() {
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               isLoading={isLoadingData && !bundle}
+              isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
             />
           ) : activeTab === 'admin_settings' && canManageSettings && bundle ? (
@@ -873,6 +877,7 @@ function MainApp() {
               admin1Name={admin1Name}
               admin2Name={admin2Name}
               isLoading={isLoadingData && !bundle}
+              isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectClaim={(claim) => setInspectingClaim(claim)}
             />
           ) : (
@@ -884,6 +889,7 @@ function MainApp() {
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               isLoading={isLoadingData && !bundle}
+              isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewOvertime={() => setOvertimeFormOpen(true)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
             />

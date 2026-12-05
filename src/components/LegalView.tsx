@@ -18,7 +18,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ page }) => {
     <div className="min-h-screen bg-slate-50 text-[#272422]">
       <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between">
         <span className="font-display text-lg font-bold text-[#0a172e]">
-          WM.PEEPS Reimbursement
+          People Space
         </span>
         <button
           type="button"
@@ -39,16 +39,16 @@ export const LegalView: React.FC<LegalViewProps> = ({ page }) => {
                 : 'Ketentuan Layanan (Terms of Service)'}
             </h1>
             <p className="text-xs text-slate-500">
-              WM.PEEPS Internal Reimbursement Portal
+              People Space — Portal Reimbursement &amp; Overtime Internal
             </p>
           </div>
 
           {isPrivacy ? (
             <div className="space-y-4 text-sm leading-relaxed text-[#272422]">
               <p>
-                Aplikasi <strong>WM.PEEPS Reimbursement</strong> digunakan secara
+                Aplikasi <strong>People Space</strong> digunakan secara
                 internal untuk pengelolaan pengajuan dan persetujuan reimbursement
-                karyawan.
+                serta overtime karyawan.
               </p>
               <p>
                 <strong>Data yang Dikumpulkan:</strong> Aplikasi hanya meminta
@@ -70,7 +70,7 @@ export const LegalView: React.FC<LegalViewProps> = ({ page }) => {
           ) : (
             <div className="space-y-4 text-sm leading-relaxed text-[#272422]">
               <p>
-                Portal <strong>WM.PEEPS Reimbursement</strong> ditujukan khusus bagi
+                Portal <strong>People Space</strong> ditujukan khusus bagi
                 karyawan dan admin yang terdaftar secara resmi pada daftar whitelist
                 perusahaan.
               </p>

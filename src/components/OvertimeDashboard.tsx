@@ -5,6 +5,7 @@ import {
   Eye,
   FileDown,
   FilePlus2,
+  Loader2,
   Search,
   Users,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ interface OvertimeDashboardProps {
   scriptUrl: string;
   hrName: string;
   isLoading: boolean;
+  isRefreshing?: boolean;
   onOpenNewOvertime?: () => void;
   onInspectOvertime: (overtime: OvertimeRecord) => void;
 }
@@ -61,6 +63,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   scriptUrl,
   hrName,
   isLoading,
+  isRefreshing = false,
   onOpenNewOvertime,
   onInspectOvertime,
 }) => {
@@ -450,6 +453,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
       {/* Main Card */}
       <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        {isRefreshing && (
+          <div
+            className="h-1 w-full overflow-hidden bg-[#fde7c2]"
+            role="progressbar"
+            aria-label="Memperbarui daftar overtime"
+          >
+            <div className="h-full w-1/3 rounded-full bg-[#ef8423] animate-loading-bar" />
+          </div>
+        )}
         <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             {viewMode === 'list' ? (
@@ -571,7 +583,21 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           </div>
         </div>
 
-        {isLoading ? (
+        {isRefreshing && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 border-b border-[#ef8423]/25 bg-[#fde7c2]/45 px-5 py-2.5 text-xs font-medium text-[#0a172e]"
+          >
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#ef8423]" />
+            <span>Memperbarui daftar overtime terbaru...</span>
+          </div>
+        )}
+
+        {isLoading ||
+        (isRefreshing &&
+          (viewMode === 'recap' && showEmployeeCol
+            ? employeeRecap.length === 0
+            : filteredOvertimes.length === 0)) ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3, 4].map((row) => (
               <div
@@ -710,6 +736,38 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-xs">
+                {isRefreshing && (
+                  <tr aria-hidden="true" className="bg-[#fde7c2]/20">
+                    <td className="px-5 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
+                      <div className="mt-1.5 h-3 w-24 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    {showEmployeeCol && (
+                      <td className="px-4 py-3">
+                        <div className="h-3.5 w-28 animate-pulse rounded bg-slate-200" />
+                        <div className="mt-1.5 h-3 w-36 animate-pulse rounded bg-slate-100" />
+                      </td>
+                    )}
+                    <td className="px-4 py-3">
+                      <div className="ml-auto h-3.5 w-16 animate-pulse rounded bg-slate-200" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-44 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-24 animate-pulse rounded bg-slate-200" />
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="ml-auto h-6 w-16 animate-pulse rounded bg-slate-100" />
+                    </td>
+                  </tr>
+                )}
                 {paginatedOvertimes.map((overtime) => {
                   const profile = userByEmail.get(
                     overtime.employeeEmail.toLowerCase()

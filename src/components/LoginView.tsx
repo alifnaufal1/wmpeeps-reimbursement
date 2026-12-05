@@ -21,10 +21,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
         <div>
           <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-6">
             <span className="font-display text-2xl font-bold tracking-tight text-white">
-              WM.PEEPS
+              People Space
             </span>
             <span className="text-xs font-medium text-[#fde7c2]">
-              Portal Reimbursement Internal
+              Portal Reimbursement & Overtime
             </span>
           </div>
 

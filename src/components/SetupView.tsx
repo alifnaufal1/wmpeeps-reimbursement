@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   Link2,
+  Loader2,
   LogOut,
   RefreshCw,
   ShieldAlert,
@@ -79,7 +80,7 @@ export const SetupView: React.FC<SetupViewProps> = ({
       <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <span className="font-display text-lg font-bold text-[#0a172e]">
-            WM.PEEPS
+            People Space
           </span>
           <span className="text-xs text-slate-400">/</span>
           <span className="text-xs font-medium text-slate-600">
@@ -299,9 +300,12 @@ export const SetupView: React.FC<SetupViewProps> = ({
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#d97318] disabled:opacity-60"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#d97318] disabled:opacity-60"
                   >
-                    {isLoading ? 'Menghubungkan ke Kode.gs...' : 'Hubungkan & Masuk Dashboard'}
+                    {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>
+                      {isLoading ? 'Menghubungkan ke Kode.gs...' : 'Hubungkan & Masuk Dashboard'}
+                    </span>
                   </button>
                 </div>
               </form>

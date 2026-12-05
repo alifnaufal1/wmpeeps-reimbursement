@@ -128,7 +128,7 @@ export async function downloadClaimPdf({
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text('WM.PEEPS', marginX, 15);
+  doc.text('People Space', marginX, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
@@ -423,7 +423,7 @@ export async function downloadClaimPdf({
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `WM.PEEPS Reimbursement · ${claim.id}`,
+      `People Space Reimbursement · ${claim.id}`,
       marginX,
       pageHeight - 8
     );
@@ -464,7 +464,7 @@ export async function downloadOvertimePdf({
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text('WM.PEEPS', marginX, 15);
+  doc.text('People Space', marginX, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
@@ -767,7 +767,7 @@ export async function downloadOvertimePdf({
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `WM.PEEPS Overtime · ${overtime.id}`,
+      `People Space Overtime · ${overtime.id}`,
       marginX,
       pageHeight - 8
     );

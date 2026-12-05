@@ -1,4 +1,4 @@
-# WM.PEEPS — Portal Reimbursement & Overtime
+# People Space — Portal Reimbursement & Overtime
 
 Aplikasi internal perusahaan untuk pengajuan dan persetujuan **Reimbursement** serta **Overtime**, menggunakan **React + Vite + Tailwind CSS**, **Firebase Auth (Google Sign-In)**, dan **Google Spreadsheet + Google Drive** melalui backend **Google Apps Script (`Kode.gs`)**.
 

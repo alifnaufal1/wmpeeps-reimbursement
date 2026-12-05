@@ -79,11 +79,11 @@ export function computeOvertimeOverallStatus(
 export function calculateOvertimeDuration(
   startTime: string,
   endTime: string
-): { minutes: number; hours: number; crossesMidnight: boolean } {
+): { minutes: number; hours: number; isInvalidRange: boolean } {
   const startMatch = /^(\d{1,2}):(\d{2})$/.exec(startTime.trim());
   const endMatch = /^(\d{1,2}):(\d{2})$/.exec(endTime.trim());
   if (!startMatch || !endMatch) {
-    return { minutes: 0, hours: 0, crossesMidnight: false };
+    return { minutes: 0, hours: 0, isInvalidRange: false };
   }
 
   const startHour = Number(startMatch[1]);
@@ -97,25 +97,22 @@ export function calculateOvertimeDuration(
     startMin > 59 ||
     endMin > 59
   ) {
-    return { minutes: 0, hours: 0, crossesMidnight: false };
+    return { minutes: 0, hours: 0, isInvalidRange: true };
   }
 
   const startTotal = startHour * 60 + startMin;
   const endTotal = endHour * 60 + endMin;
 
-  if (startTotal === endTotal) {
-    return { minutes: 0, hours: 0, crossesMidnight: false };
+  if (endTotal <= startTotal) {
+    return { minutes: 0, hours: 0, isInvalidRange: true };
   }
 
-  const crossesMidnight = endTotal < startTotal;
-  const diffMinutes = crossesMidnight
-    ? 24 * 60 - startTotal + endTotal
-    : endTotal - startTotal;
+  const diffMinutes = endTotal - startTotal;
 
   return {
     minutes: diffMinutes,
     hours: Number((diffMinutes / 60).toFixed(2)),
-    crossesMidnight,
+    isInvalidRange: false,
   };
 }
 
@@ -219,7 +216,7 @@ export function exportClaimsToCsv(
   link.href = url;
   link.setAttribute(
     'download',
-    `wm-peeps-reimbursement-${new Date().toISOString().slice(0, 10)}.csv`
+    `people-space-reimbursement-${new Date().toISOString().slice(0, 10)}.csv`
   );
   document.body.appendChild(link);
   link.click();
@@ -295,7 +292,7 @@ export function exportOvertimesToCsv(
   link.href = url;
   link.setAttribute(
     'download',
-    `wm-peeps-overtime-${new Date().toISOString().slice(0, 10)}.csv`
+    `people-space-overtime-${new Date().toISOString().slice(0, 10)}.csv`
   );
   document.body.appendChild(link);
   link.click();

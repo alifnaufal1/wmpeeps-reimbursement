@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, Eye, FileDown, Search } from 'lucide-react';
+import { Download, Eye, FileDown, Loader2, Search } from 'lucide-react';
 import {
   OverallStatus,
   ReimbursementClaim,
@@ -23,6 +23,7 @@ interface AdminDashboardProps {
   admin1Name: string;
   admin2Name: string;
   isLoading: boolean;
+  isRefreshing?: boolean;
   onInspectClaim: (claim: ReimbursementClaim) => void;
 }
 
@@ -36,6 +37,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   admin1Name,
   admin2Name,
   isLoading,
+  isRefreshing = false,
   onInspectClaim,
 }) => {
   const userByEmail = useMemo(() => {
@@ -213,6 +215,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Admin Table Card */}
       <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        {isRefreshing && (
+          <div
+            className="h-1 w-full overflow-hidden bg-[#fde7c2]"
+            role="progressbar"
+            aria-label="Memperbarui antrean reimbursement"
+          >
+            <div className="h-full w-1/3 rounded-full bg-[#ef8423] animate-loading-bar" />
+          </div>
+        )}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
             {filterButtons.map((btn) => (
@@ -255,7 +266,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        {isLoading ? (
+        {isRefreshing && (
+          <div
+            role="status"
+            className="flex items-center gap-2.5 border-b border-[#ef8423]/25 bg-[#fde7c2]/45 px-5 py-2.5 text-xs font-medium text-[#0a172e]"
+          >
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#ef8423]" />
+            <span>Memperbarui antrean reimbursement terbaru...</span>
+          </div>
+        )}
+
+        {isLoading || (isRefreshing && filteredClaims.length === 0) ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3, 4, 5].map((row) => (
               <div
@@ -293,6 +314,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-xs">
+                {isRefreshing && (
+                  <tr aria-hidden="true" className="bg-[#fde7c2]/20">
+                    <td className="px-5 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
+                      <div className="mt-1.5 h-3 w-24 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-28 animate-pulse rounded bg-slate-200" />
+                      <div className="mt-1.5 h-3 w-36 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-24 animate-pulse rounded bg-slate-200" />
+                      <div className="mt-1.5 h-3 w-40 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="ml-auto h-3.5 w-24 animate-pulse rounded bg-slate-200" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="ml-auto h-6 w-20 animate-pulse rounded bg-slate-100" />
+                    </td>
+                  </tr>
+                )}
                 {paginatedClaims.map((claim) => {
                   const profile = userByEmail.get(
                     claim.employeeEmail.toLowerCase()
