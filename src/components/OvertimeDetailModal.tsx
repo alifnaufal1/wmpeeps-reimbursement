@@ -175,6 +175,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   const canDownloadPdf =
     isHrOvertime ||
     matchesSupervisor ||
+    role === 'super_admin' ||
     role === 'admin_1' ||
     role === 'admin_2' ||
     role === 'setup_owner';

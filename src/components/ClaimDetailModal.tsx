@@ -163,7 +163,10 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
   };
 
   const isAdminViewer =
-    role === 'admin_1' || role === 'admin_2' || role === 'setup_owner';
+    role === 'super_admin' ||
+    role === 'admin_1' ||
+    role === 'admin_2' ||
+    role === 'setup_owner';
 
   const isFinalizedByAdmin1 =
     claim.statusAdmin1 === 'APPROVED' || claim.statusAdmin1 === 'REJECTED';

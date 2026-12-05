@@ -17,6 +17,7 @@ export type OvertimeOverallStatus =
 export type UserRole = 'karyawan' | 'admin_1' | 'admin_2' | 'hr_overtime';
 
 export type ResolvedSessionRole =
+  | 'super_admin'
   | 'admin_1'
   | 'admin_2'
   | 'hr_overtime'
@@ -121,6 +122,7 @@ export interface AppConfig {
   hrOvertimeName: string;
   appsScriptUrl: string;
   ownerEmail: string;
+  superAdminEmail?: string;
 }
 
 export interface WorkspaceBundle {

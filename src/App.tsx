@@ -113,16 +113,21 @@ function MainApp() {
         setBundle(loaded);
 
         const canReimburseAdmin =
+          loaded.resolvedRole === 'super_admin' ||
           loaded.resolvedRole === 'admin_1' ||
           loaded.resolvedRole === 'admin_2' ||
           loaded.resolvedRole === 'setup_owner';
         const canPersonal =
           loaded.resolvedRole === 'karyawan' ||
-          (loaded.resolvedRole === 'hr_overtime' &&
+          ((loaded.resolvedRole === 'hr_overtime' ||
+            loaded.resolvedRole === 'super_admin' ||
+            loaded.resolvedRole === 'setup_owner') &&
             Boolean(loaded.currentUserProfile));
         const canSettings = canReimburseAdmin || loaded.isHrOvertime;
         const canHrOvt =
-          loaded.isHrOvertime || loaded.resolvedRole === 'setup_owner';
+          loaded.isHrOvertime ||
+          loaded.resolvedRole === 'super_admin' ||
+          loaded.resolvedRole === 'setup_owner';
 
         setActiveTab((prev) => {
           const isValid =
@@ -135,6 +140,7 @@ function MainApp() {
           if (isValid) return prev;
 
           if (
+            loaded.resolvedRole === 'super_admin' ||
             loaded.resolvedRole === 'admin_1' ||
             loaded.resolvedRole === 'admin_2'
           ) {
@@ -512,19 +518,28 @@ function MainApp() {
   const isSupervisor = Boolean(bundle?.isSupervisor);
   const isHrOvertime = Boolean(bundle?.isHrOvertime);
   const canViewReimbursementAdmin =
-    role === 'admin_1' || role === 'admin_2' || role === 'setup_owner';
+    role === 'super_admin' ||
+    role === 'admin_1' ||
+    role === 'admin_2' ||
+    role === 'setup_owner';
   const canManageSettings = canViewReimbursementAdmin || isHrOvertime;
   const canViewPersonalTabs =
     role === 'karyawan' ||
-    (role === 'hr_overtime' && Boolean(bundle?.currentUserProfile));
-  const canViewHrOvertime = isHrOvertime || role === 'setup_owner';
+    ((role === 'hr_overtime' ||
+      role === 'super_admin' ||
+      role === 'setup_owner') &&
+      Boolean(bundle?.currentUserProfile));
+  const canViewHrOvertime =
+    isHrOvertime || role === 'super_admin' || role === 'setup_owner';
 
   const admin1Name = bundle?.config.admin1Name || 'Mbak Mia';
   const admin2Name = bundle?.config.admin2Name || 'Mas Akbar';
   const hrOvertimeName = bundle?.config.hrOvertimeName || admin1Name;
 
   const roleDisplayLabel =
-    role === 'admin_1'
+    role === 'super_admin'
+      ? 'Super Admin'
+      : role === 'admin_1'
       ? `Admin 1 · ${admin1Name}`
       : role === 'admin_2'
       ? `Admin 2 · ${admin2Name}`
@@ -863,6 +878,7 @@ function MainApp() {
             <AdminSettingsView
               config={bundle.config}
               users={bundle.users}
+              currentRole={role}
               scriptUrl={scriptUrl}
               isSaving={isMutating}
               onSaveConfig={handleSaveConfig}

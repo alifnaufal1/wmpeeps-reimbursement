@@ -44,6 +44,9 @@ const APP_DEFAULTS = {
   HR_OVERTIME_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('HR_OVERTIME_EMAIL') ||
     'reimbursement.wmpeeps@gmail.com',
+  SUPER_ADMIN_DEFAULT_EMAIL:
+    PropertiesService.getScriptProperties().getProperty('SUPER_ADMIN_EMAIL') ||
+    'reimbursement.wmpeeps@gmail.com',
 };
 
 const REIMBURSEMENT_HEADERS = [
@@ -196,6 +199,11 @@ function setupSpreadsheet() {
   if (!cfg.owner_email && ownerEmail) {
     upsertConfigKey_(ss, 'owner_email', ownerEmail);
   }
+  upsertConfigKey_(
+    ss,
+    'super_admin_email',
+    cfg.super_admin_email || APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL
+  );
   if (!cfg.company_name) upsertConfigKey_(ss, 'company_name', 'People Space');
   upsertConfigKey_(ss, 'admin_1_name', cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME);
   upsertConfigKey_(ss, 'admin_1_email', cfg.admin_1_email || APP_DEFAULTS.ADMIN_1_DEFAULT_EMAIL);
@@ -320,6 +328,7 @@ function doPost(e) {
 
     if (action === 'saveConfig') {
       if (
+        resolvedRole !== 'super_admin' &&
         resolvedRole !== 'admin_1' &&
         resolvedRole !== 'admin_2' &&
         resolvedRole !== 'hr_overtime' &&
@@ -327,11 +336,12 @@ function doPost(e) {
       ) {
         return jsonOut_({ ok: false, error: 'Akses ditolak untuk mengubah konfigurasi.' });
       }
-      return jsonOut_(handleSaveConfig_(ss, payload.config || {}));
+      return jsonOut_(handleSaveConfig_(ss, payload.config || {}, resolvedRole));
     }
 
     if (action === 'saveUsers') {
       if (
+        resolvedRole !== 'super_admin' &&
         resolvedRole !== 'admin_1' &&
         resolvedRole !== 'admin_2' &&
         resolvedRole !== 'hr_overtime' &&
@@ -368,6 +378,7 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
 
   const isHrOvertime = isUserHrOvertime_(authUser.email, cfg, resolvedRole);
   const canViewReimbursementAdmin =
+    resolvedRole === 'super_admin' ||
     resolvedRole === 'admin_1' ||
     resolvedRole === 'admin_2' ||
     resolvedRole === 'setup_owner';
@@ -394,6 +405,9 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
       cfg.hr_overtime_name || cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME,
     appsScriptUrl: cfg.apps_script_url || '',
     ownerEmail: !canManageAdminSettings ? '' : (cfg.owner_email || '').toLowerCase(),
+    superAdminEmail: !canManageAdminSettings
+      ? ''
+      : (cfg.super_admin_email || APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL).toLowerCase(),
   };
 
   if (resolvedRole === 'unregistered') {
@@ -439,7 +453,9 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
               return c.employeeEmail === authUser.email;
             }),
         overtimes:
-          isHrOvertime || resolvedRole === 'setup_owner'
+          isHrOvertime ||
+          resolvedRole === 'super_admin' ||
+          resolvedRole === 'setup_owner'
             ? allOvertimes
             : ownAndSupervisedOvertimes,
         resolvedRole: resolvedRole,
@@ -702,6 +718,7 @@ function handleGetReceiptPreview_(ss, authUser, resolvedRole, payload) {
   const ownerEmail = String(row[COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
 
   const allowed =
+    resolvedRole === 'super_admin' ||
     resolvedRole === 'admin_1' ||
     resolvedRole === 'admin_2' ||
     resolvedRole === 'setup_owner' ||
@@ -990,6 +1007,7 @@ function handleGetOvertimeEvidencePreview_(ss, cfg, users, authUser, resolvedRol
 
   const allowed =
     isUserHrOvertime_(authUser.email, cfg, resolvedRole) ||
+    resolvedRole === 'super_admin' ||
     resolvedRole === 'setup_owner' ||
     ownerEmail === authUser.email ||
     (rowSupEmail && rowSupEmail === authUser.email) ||
@@ -1027,8 +1045,23 @@ function readDrivePreviewByFileId_(fileId, externalUrl) {
   };
 }
 
-function handleSaveConfig_(ss, nextCfg) {
+function handleSaveConfig_(ss, nextCfg, resolvedRole) {
   const existing = readConfigMap_(ss);
+  const canEditSuperAdmin =
+    resolvedRole === 'super_admin' || resolvedRole === 'setup_owner';
+  const currentSuperAdmin = String(
+    existing.super_admin_email || APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL
+  )
+    .toLowerCase()
+    .trim();
+  const requestedSuperAdmin = String(nextCfg.superAdminEmail || '')
+    .toLowerCase()
+    .trim();
+  const nextSuperAdminEmail =
+    canEditSuperAdmin && requestedSuperAdmin
+      ? requestedSuperAdmin
+      : currentSuperAdmin;
+
   const pairs = [
     ['spreadsheet_id', ss.getId()],
     ['drive_folder_id', String(nextCfg.driveFolderId || existing.drive_folder_id || '').trim()],
@@ -1056,6 +1089,7 @@ function handleSaveConfig_(ss, nextCfg) {
         .toLowerCase()
         .trim(),
     ],
+    ['super_admin_email', nextSuperAdminEmail],
   ];
 
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_CONFIG);
@@ -1127,12 +1161,21 @@ function verifyFirebaseIdToken_(idToken) {
 
 function resolveRole_(email, ss, cfg, users) {
   const emailLower = String(email || '').toLowerCase().trim();
+  const superAdminEmail = String(
+    cfg.super_admin_email || APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL || ''
+  )
+    .toLowerCase()
+    .trim();
   const admin1Email = String(cfg.admin_1_email || '').toLowerCase().trim();
   const admin2Email = String(cfg.admin_2_email || '').toLowerCase().trim();
   const hrOvertimeEmail = String(cfg.hr_overtime_email || '').toLowerCase().trim();
   const ownerEmail = String(
     cfg.owner_email || Session.getEffectiveUser().getEmail() || ''
   ).toLowerCase().trim();
+
+  if (emailLower && superAdminEmail && emailLower === superAdminEmail) {
+    return 'super_admin';
+  }
 
   const matched = users.find(function (u) {
     return u.email === emailLower && u.active;
@@ -1219,6 +1262,7 @@ function readConfigMap_(ss) {
   if (!map.admin_2_email) map.admin_2_email = APP_DEFAULTS.ADMIN_2_DEFAULT_EMAIL;
   if (!map.hr_overtime_email) map.hr_overtime_email = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL;
   if (!map.hr_overtime_name) map.hr_overtime_name = APP_DEFAULTS.HR_OVERTIME_DEFAULT_NAME;
+  if (!map.super_admin_email) map.super_admin_email = APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL;
   return map;
 }
 

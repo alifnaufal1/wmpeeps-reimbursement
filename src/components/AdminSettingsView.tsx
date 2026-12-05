@@ -18,7 +18,12 @@ import {
   JOB_POSITION_OPTIONS,
   ORGANIZATION_OPTIONS,
 } from '../constants/hrOptions';
-import { AppConfig, UserRole, WhitelistUser } from '../types/reimbursement';
+import {
+  AppConfig,
+  ResolvedSessionRole,
+  UserRole,
+  WhitelistUser,
+} from '../types/reimbursement';
 import { buildAppsScriptCode } from '../utils/appsScriptTemplate';
 import { ConfirmModal } from './ConfirmModal';
 import { PaginationBar } from './PaginationBar';
@@ -27,6 +32,7 @@ import { SearchableSelect } from './SearchableSelect';
 interface AdminSettingsViewProps {
   config: AppConfig;
   users: WhitelistUser[];
+  currentRole?: ResolvedSessionRole;
   scriptUrl: string;
   isSaving: boolean;
   onSaveConfig: (nextConfig: AppConfig) => Promise<void>;
@@ -36,6 +42,7 @@ interface AdminSettingsViewProps {
 export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   config,
   users,
+  currentRole = 'setup_owner',
   scriptUrl,
   isSaving,
   onSaveConfig,
@@ -45,7 +52,13 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     'whitelist' | 'config' | 'appscript'
   >('whitelist');
 
+  const canEditSuperAdmin =
+    currentRole === 'super_admin' || currentRole === 'setup_owner';
+
   // Config form state
+  const [superAdminEmail, setSuperAdminEmail] = useState(
+    config.superAdminEmail || 'reimbursement.wmpeeps@gmail.com'
+  );
   const [admin1Name, setAdmin1Name] = useState(config.admin1Name || 'Mbak Mia');
   const [admin1Email, setAdmin1Email] = useState(config.admin1Email || '');
   const [admin2Name, setAdmin2Name] = useState(config.admin2Name || 'Mas Akbar');
@@ -81,6 +94,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const [userPageSize, setUserPageSize] = useState(10);
 
   useEffect(() => {
+    setSuperAdminEmail(
+      config.superAdminEmail || 'reimbursement.wmpeeps@gmail.com'
+    );
     setAdmin1Name(config.admin1Name || 'Mbak Mia');
     setAdmin1Email(config.admin1Email || '');
     setAdmin2Name(config.admin2Name || 'Mas Akbar');
@@ -298,6 +314,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     if (actionType === 'save_config') {
       await onSaveConfig({
         ...config,
+        superAdminEmail: canEditSuperAdmin
+          ? superAdminEmail.trim().toLowerCase() ||
+            config.superAdminEmail ||
+            'reimbursement.wmpeeps@gmail.com'
+          : config.superAdminEmail,
         admin1Name: admin1Name.trim() || 'Mbak Mia',
         admin1Email: admin1Email.trim().toLowerCase(),
         admin2Name: admin2Name.trim() || 'Mas Akbar',
@@ -891,6 +912,32 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
           <div className="space-y-4 border-t border-slate-200 pt-5">
             <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-[#0a172e]">
+                  Email Google Super Admin (Pemantau Penuh & Pengelola Sistem)
+                </label>
+                {!canEditSuperAdmin && (
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Terkunci · Hanya Super Admin
+                  </span>
+                )}
+              </div>
+              <input
+                type="email"
+                value={superAdminEmail}
+                onChange={(e) => setSuperAdminEmail(e.target.value)}
+                disabled={!canEditSuperAdmin}
+                placeholder="reimbursement.wmpeeps@gmail.com"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-[#ef8423] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+              />
+              <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+                {canEditSuperAdmin
+                  ? 'Email ini selalu memperoleh akses Super Admin (prioritas tertinggi di atas tab Users) untuk memantau seluruh klaim, overtime, dan pengaturan tanpa memutus persetujuan operasional.'
+                  : 'Hanya akun Super Admin aktif yang dapat mengubah atau memindahkan email Super Admin.'}
+              </p>
+            </div>
+
+            <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
                 ID / URL Folder Google Drive Bukti Reimbursement
               </label>
@@ -1015,6 +1062,14 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         details={
           confirmAction?.type === 'save_config'
             ? [
+                ...(canEditSuperAdmin
+                  ? [
+                      {
+                        label: 'Super Admin',
+                        value: superAdminEmail || 'reimbursement.wmpeeps@gmail.com',
+                      },
+                    ]
+                  : []),
                 { label: `Admin 1 (${admin1Name})`, value: admin1Email || '(kosong)' },
                 { label: `Admin 2 (${admin2Name})`, value: admin2Email || '(kosong)' },
                 {
