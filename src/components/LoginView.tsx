@@ -36,7 +36,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
         <div className="my-auto max-w-md">
           <h1 className="font-display text-4xl font-bold leading-tight text-white [text-wrap:balance]">
-            Pengajuan dan Persetujuan Reimbursement Terpusat
+            Pengajuan Reimbursement dan Overtime Terpusat
           </h1>
         </div>
 
