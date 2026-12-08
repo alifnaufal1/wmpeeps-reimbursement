@@ -24,6 +24,7 @@ import { LoginView } from './components/LoginView';
 import { OvertimeDashboard } from './components/OvertimeDashboard';
 import { OvertimeDetailModal } from './components/OvertimeDetailModal';
 import { OvertimeFormModal } from './components/OvertimeFormModal';
+import { SegmentedTabOption, SegmentedTabs } from './components/SegmentedTabs';
 import { SetupView } from './components/SetupView';
 import {
   getVerifiedIdToken,
@@ -581,8 +582,51 @@ function MainApp() {
       : activeTab === 'employee_overtime'
       ? 'Riwayat Overtime Saya'
       : activeTab === 'admin_settings'
-      ? 'Pengaturan, Whitelist & Kode.gs'
+      ? 'Pengaturan & Whitelist'
       : 'Riwayat Reimbursement Saya';
+
+  const mobileNavOptions: Array<SegmentedTabOption<ActiveTab>> = [
+    ...(canViewPersonalTabs
+      ? [
+          {
+            value: 'employee_history' as ActiveTab,
+            label: 'Riwayat Reimbursement',
+          },
+          {
+            value: 'employee_overtime' as ActiveTab,
+            label: 'Overtime Saya',
+          },
+        ]
+      : []),
+    ...(isSupervisor
+      ? [
+          {
+            value: 'supervisor_overtime' as ActiveTab,
+            label:
+              supervisorPendingCount > 0
+                ? `Overtime Tim (${supervisorPendingCount})`
+                : 'Overtime Tim',
+          },
+        ]
+      : []),
+    ...(canViewReimbursementAdmin
+      ? [{ value: 'admin_queue' as ActiveTab, label: 'Daftar Reimbursement' }]
+      : []),
+    ...(canViewHrOvertime
+      ? [
+          {
+            value: 'hr_overtime' as ActiveTab,
+            label:
+              hrOvertimePendingCount > 0
+                ? `Daftar Overtime (${hrOvertimePendingCount})`
+                : 'Daftar Overtime (HR)',
+          },
+        ]
+      : []),
+    ...(canManageSettings
+      ? [{ value: 'admin_settings' as ActiveTab, label: 'Pengaturan & Whitelist' }]
+      : []),
+  ];
 
   return (
     <div className="min-h-screen bg-slate-50 text-[#272422] flex flex-col md:flex-row">
@@ -795,7 +839,7 @@ function MainApp() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb on left, primary action on right */}
-        <header className="border-b border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 sm:gap-6">
+        <header className="border-b border-slate-200 bg-white px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2.5 sm:gap-6">
           <div className="min-w-0 flex items-center gap-2.5 text-sm">
             <button
               type="button"
@@ -808,6 +852,9 @@ function MainApp() {
               <PanelLeftOpen className="h-4 w-4" />
               <span>Menu</span>
             </button>
+            <span className="md:hidden truncate font-display text-sm font-bold text-[#0a172e]">
+              People Space
+            </span>
             {!isSidebarOpen && (
               <button
                 type="button"
@@ -821,26 +868,30 @@ function MainApp() {
                 <span>Menu</span>
               </button>
             )}
-            <span className="font-semibold text-[#033367] whitespace-nowrap">
-              {roleDisplayLabel}
-            </span>
-            <span className="text-slate-300">/</span>
-            <h1 className="truncate font-display text-base font-bold text-[#0a172e]">
-              {currentBreadcrumb}
-            </h1>
+            <div className="hidden md:flex items-center gap-2.5 min-w-0">
+              <span className="font-semibold text-[#033367] whitespace-nowrap">
+                {roleDisplayLabel}
+              </span>
+              <span className="text-slate-300">/</span>
+              <h1 className="truncate font-display text-base font-bold text-[#0a172e]">
+                {currentBreadcrumb}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={() => refreshWorkspace(scriptUrl, user)}
               disabled={isLoadingData}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+              aria-label="Sinkronkan data"
+              title="Sinkronkan data"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isLoadingData ? 'animate-spin' : ''}`}
               />
-              <span>Sinkronkan</span>
+              <span className="hidden sm:inline">Sinkronkan</span>
             </button>
 
             {canViewPersonalTabs && activeTab === 'employee_history' && (
@@ -849,7 +900,7 @@ function MainApp() {
                 onClick={() => {
                   setFormOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Reimbursement</span>
@@ -862,7 +913,7 @@ function MainApp() {
                 onClick={() => {
                   setOvertimeFormOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Overtime</span>
@@ -870,6 +921,27 @@ function MainApp() {
             )}
           </div>
         </header>
+
+        {/* Mobile Title & Quick Switcher Tabs */}
+        <div className="md:hidden border-b border-slate-200 bg-white px-4 py-3 space-y-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-[#033367]">
+              {roleDisplayLabel}
+            </p>
+            <h2 className="font-display text-lg font-bold text-[#0a172e] leading-snug">
+              {currentBreadcrumb}
+            </h2>
+          </div>
+
+          {mobileNavOptions.length > 0 && (
+            <SegmentedTabs<ActiveTab>
+              options={mobileNavOptions}
+              value={activeTab}
+              onChange={handleSelectTab}
+              ariaLabel="Navigasi menu utama"
+            />
+          )}
+        </div>
 
         {/* Main Viewport */}
         <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto space-y-5">
