@@ -580,7 +580,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                     <option value="hr_overtime">
                       HR Overtime ({hrOvertimeName})
                     </option>
-                    <option value="admin_1">Admin 1 ({admin1Name})</option>
+                    <option value="admin_1">Finance ({admin1Name})</option>
                     <option value="admin_2">Admin 2 ({admin2Name})</option>
                   </select>
                 </div>
@@ -790,7 +790,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                                 HR Overtime ({hrOvertimeName})
                               </option>
                               <option value="admin_1">
-                                Admin 1 ({admin1Name})
+                                Finance ({admin1Name})
                               </option>
                               <option value="admin_2">
                                 Admin 2 ({admin2Name})
@@ -890,7 +890,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                                 HR Overtime ({hrOvertimeName})
                               </option>
                               <option value="admin_1">
-                                Admin 1 ({admin1Name})
+                                Finance ({admin1Name})
                               </option>
                               <option value="admin_2">
                                 Admin 2 ({admin2Name})
@@ -944,11 +944,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         <div className="max-w-3xl rounded-lg border border-slate-200 bg-white p-4 sm:p-6 space-y-6">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-[#0a172e]">
-              Penetapan Admin 1, Admin 2 & Google Drive
+              Penetapan Finance, Admin 2 & Google Drive
             </h3>
             <p className="text-xs text-slate-500">
               Email yang ditetapkan di bawah ini otomatis memperoleh hak persetujuan untuk
-              kolom <span className="font-mono">status_admin_1</span> dan{' '}
+              kolom <span className="font-mono">status_admin_1</span> (Finance) dan{' '}
               <span className="font-mono">status_admin_2</span>.
             </p>
           </div>
@@ -956,7 +956,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Nama Admin 1
+                Nama Finance
               </label>
               <input
                 type="text"
@@ -967,7 +967,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google Admin 1 (status_admin_1)
+                Email Google Finance (status_admin_1)
               </label>
               <input
                 type="email"
@@ -1016,7 +1016,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google HR Overtime (Opsional — selain Admin 1 & role hr_overtime)
+                Email Google HR Overtime (Opsional — selain Finance & role hr_overtime)
               </label>
               <input
                 type="email"
@@ -1206,7 +1206,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         }
         description={
           confirmAction?.type === 'save_config'
-            ? 'Perubahan email Admin 1, Admin 2, dan ID Folder Drive akan ditulis ke tab Config di Google Spreadsheet.'
+            ? 'Perubahan email Finance, Admin 2, dan ID Folder Drive akan ditulis ke tab Config di Google Spreadsheet.'
             : `Sebanyak ${userDrafts.length} data karyawan akan disimpan ke tab Users di Google Spreadsheet.`
         }
         details={
@@ -1220,11 +1220,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                       },
                     ]
                   : []),
-                { label: `Admin 1 (${admin1Name})`, value: admin1Email || '(kosong)' },
+                { label: `Finance (${admin1Name})`, value: admin1Email || '(kosong)' },
                 { label: `Admin 2 (${admin2Name})`, value: admin2Email || '(kosong)' },
                 {
                   label: `HR Overtime (${hrOvertimeName})`,
-                  value: hrOvertimeEmail || '(mengikuti Admin 1 & role hr_overtime)',
+                  value: hrOvertimeEmail || '(mengikuti Finance & role hr_overtime)',
                 },
               ]
             : [{ label: 'Total Karyawan Terdaftar', value: `${userDrafts.length} akun` }]

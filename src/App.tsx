@@ -546,7 +546,7 @@ function MainApp() {
     role === 'super_admin'
       ? 'Super Admin'
       : role === 'admin_1'
-      ? `Admin 1 · ${admin1Name}`
+      ? `Finance · ${admin1Name}`
       : role === 'admin_2'
       ? `Admin 2 · ${admin2Name}`
       : role === 'hr_overtime'

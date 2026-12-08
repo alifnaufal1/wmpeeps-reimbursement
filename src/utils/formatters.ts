@@ -43,7 +43,7 @@ export function formatDateTimeId(dateStr: string): string {
 
 export function computeOverallStatus(
   statusAdmin1: ApprovalStatus,
-  statusAdmin2: ApprovalStatus
+  _statusAdmin2?: ApprovalStatus
 ): OverallStatus {
   if (statusAdmin1 === 'REJECTED') {
     return 'Ditolak';
@@ -51,10 +51,7 @@ export function computeOverallStatus(
   if (statusAdmin1 === 'APPROVED') {
     return 'Disetujui';
   }
-  if (statusAdmin2 === 'APPROVED' || statusAdmin2 === 'REJECTED') {
-    return 'Menunggu Admin 1';
-  }
-  return 'Menunggu';
+  return 'Menunggu Tim Finance';
 }
 
 export function computeOvertimeOverallStatus(
@@ -241,8 +238,8 @@ export function exportClaimsToCsv(
     'Nama Bank',
     'No. Rekening',
     'Detail Reimbursement',
-    `Status Admin 1 (${admin1Name})`,
-    'Catatan Admin 1',
+    `Status Finance (${admin1Name})`,
+    'Catatan Finance',
     `Status Admin 2 (${admin2Name})`,
     'Catatan Admin 2',
     'Status Akhir',

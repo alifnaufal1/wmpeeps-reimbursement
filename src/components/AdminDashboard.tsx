@@ -28,7 +28,12 @@ interface AdminDashboardProps {
   onInspectClaim: (claim: ReimbursementClaim) => void;
 }
 
-type AdminFilter = 'ALL' | 'NEEDS_MY_ACTION' | Exclude<OverallStatus, 'Menunggu'>;
+type AdminFilter =
+  | 'ALL'
+  | 'NEEDS_MY_ACTION'
+  | 'Menunggu Tim Finance'
+  | 'Disetujui'
+  | 'Ditolak';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   claims,
@@ -85,15 +90,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const metrics = useMemo(() => {
     const myQueue = claims.filter(needsMyAction);
-    const waitingAdmin1 = claims.filter(
-      (c) => c.overallStatus === 'Menunggu Admin 1'
+    const waitingFinance = claims.filter(
+      (c) =>
+        c.overallStatus === 'Menunggu Tim Finance' ||
+        c.overallStatus === 'Menunggu Admin 1' ||
+        c.overallStatus === 'Menunggu'
     );
     const approved = claims.filter((c) => c.overallStatus === 'Disetujui');
     const approvedNominal = approved.reduce((s, c) => s + c.amount, 0);
     const rejected = claims.filter((c) => c.overallStatus === 'Ditolak');
     return {
       myQueueCount: myQueue.length,
-      waitingAdmin1Count: waitingAdmin1.length,
+      waitingFinanceCount: waitingFinance.length,
       approvedCount: approved.length,
       approvedNominal,
       rejectedCount: rejected.length,
@@ -104,7 +112,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return claims.filter((c) => {
       if (filter === 'NEEDS_MY_ACTION' && !needsMyAction(c)) return false;
-      if (
+      if (filter === 'Menunggu Tim Finance') {
+        if (
+          c.overallStatus !== 'Menunggu Tim Finance' &&
+          c.overallStatus !== 'Menunggu Admin 1' &&
+          c.overallStatus !== 'Menunggu'
+        ) {
+          return false;
+        }
+      } else if (
         filter !== 'ALL' &&
         filter !== 'NEEDS_MY_ACTION' &&
         c.overallStatus !== filter
@@ -146,9 +162,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       : []),
     { value: 'ALL', label: 'Semua Klaim' },
     {
-      value: 'Menunggu Admin 1',
-      label: 'Menunggu Admin 1',
-      title: `Sudah ditinjau ${admin2Name}, menunggu keputusan akhir ${admin1Name}`,
+      value: 'Menunggu Tim Finance',
+      label: 'Menunggu Tim Finance',
+      title: `Menunggu persetujuan akhir Tim Finance (${admin1Name})`,
     },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'Ditolak', label: 'Ditolak' },
@@ -182,13 +198,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
           <p className="text-xs font-medium text-slate-500">
-            Menunggu Keputusan {admin1Name}
+            Menunggu Tim Finance
           </p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#033367] tabular-nums">
-            {metrics.waitingAdmin1Count}
+            {metrics.waitingFinanceCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Sudah ditinjau {admin2Name}
+            Menunggu persetujuan {admin1Name}
           </p>
         </div>
 
@@ -342,7 +358,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span>
-                          Admin 1:{' '}
+                          Finance:{' '}
                           <strong className="text-[#0a172e]">
                             {claim.statusAdmin1 === 'APPROVED'
                               ? 'ACC'
@@ -406,7 +422,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">Kategori & Detail</th>
                     <th className="px-4 py-3 text-right whitespace-nowrap">Nominal</th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin 1
+                      Status Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
                       Status Admin 2

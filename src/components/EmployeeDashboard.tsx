@@ -16,7 +16,7 @@ interface EmployeeDashboardProps {
   onInspectClaim: (claim: ReimbursementClaim) => void;
 }
 
-type FilterOption = 'ALL' | Exclude<OverallStatus, 'Menunggu'>;
+type FilterOption = 'ALL' | 'Menunggu Tim Finance' | 'Disetujui' | 'Ditolak';
 
 export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   claims,
@@ -36,7 +36,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     const totalCount = claims.length;
     const waitingCount = claims.filter(
       (c) =>
-        c.overallStatus === 'Menunggu' || c.overallStatus === 'Menunggu Admin 1'
+        c.overallStatus === 'Menunggu' ||
+        c.overallStatus === 'Menunggu Admin 1' ||
+        c.overallStatus === 'Menunggu Tim Finance'
     ).length;
     const approvedClaims = claims.filter((c) => c.overallStatus === 'Disetujui');
     const approvedNominal = approvedClaims.reduce((sum, c) => sum + c.amount, 0);
@@ -55,7 +57,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const filteredClaims = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return claims.filter((c) => {
-      if (statusFilter !== 'ALL' && c.overallStatus !== statusFilter) return false;
+      if (statusFilter === 'Menunggu Tim Finance') {
+        if (
+          c.overallStatus !== 'Menunggu Tim Finance' &&
+          c.overallStatus !== 'Menunggu Admin 1' &&
+          c.overallStatus !== 'Menunggu'
+        ) {
+          return false;
+        }
+      } else if (statusFilter !== 'ALL' && c.overallStatus !== statusFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         c.id.toLowerCase().includes(q) ||
@@ -81,9 +93,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const filterButtons: Array<SegmentedTabOption<FilterOption>> = [
     { value: 'ALL', label: 'Semua' },
     {
-      value: 'Menunggu Admin 1',
-      label: 'Menunggu Admin 1',
-      title: `Sudah ditinjau ${admin2Name}, menunggu keputusan akhir ${admin1Name}`,
+      value: 'Menunggu Tim Finance',
+      label: 'Menunggu Tim Finance',
+      title: `Menunggu keputusan akhir Tim Finance (${admin1Name})`,
     },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'Ditolak', label: 'Ditolak' },
@@ -247,7 +259,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                       <span>
-                        Admin 1:{' '}
+                        Finance:{' '}
                         <strong className="text-[#0a172e]">
                           {claim.statusAdmin1 === 'APPROVED'
                             ? 'ACC'
@@ -290,7 +302,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">Kategori & Detail</th>
                     <th className="px-4 py-3 text-right whitespace-nowrap">Nominal</th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin 1
+                      Status Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
                       Status Admin 2

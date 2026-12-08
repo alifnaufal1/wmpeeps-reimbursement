@@ -326,7 +326,7 @@ function doPost(e) {
 
     if (action === 'adminDecision') {
       if (resolvedRole !== 'admin_1' && resolvedRole !== 'admin_2') {
-        return jsonOut_({ ok: false, error: 'Hanya Admin 1 atau Admin 2 yang dapat memutuskan klaim.' });
+        return jsonOut_({ ok: false, error: 'Hanya Finance atau Admin 2 yang dapat memutuskan klaim.' });
       }
       return jsonOut_(handleAdminDecision_(ss, cfg, resolvedRole, payload));
     }
@@ -575,7 +575,7 @@ function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
     'PENDING',
     '',
     '',
-    'Menunggu',
+    'Menunggu Tim Finance',
     0,
     bankName,
     bankAccountNumber,
@@ -584,7 +584,7 @@ function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
   notifyAdminsSafe_(cfg, {
     subject: '[People Space] Pengajuan Baru ' + claimId + ' — ' + employeeName,
     body:
-      'Terdapat pengajuan reimbursement baru yang menunggu persetujuan Admin 1:\n\n' +
+      'Terdapat pengajuan reimbursement baru yang menunggu persetujuan Tim Finance:\n\n' +
       '- ID Klaim: ' + claimId + '\n' +
       '- Karyawan: ' + employeeName + ' (' + authUser.email + ')\n' +
       (profile && profile.organization ? '- Divisi / Cabang: ' + profile.organization + ' · ' + profile.branchName + '\n' : '') +
@@ -667,7 +667,7 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
     'PENDING',
     '',
     '',
-    'Menunggu',
+    'Menunggu Tim Finance',
     nextRevision,
     bankName,
     bankAccountNumber,
@@ -705,7 +705,7 @@ function handleAdminDecision_(ss, cfg, resolvedRole, payload) {
   let status2 = String(row[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase();
 
   if (resolvedRole === 'admin_2' && (status1 === 'APPROVED' || status1 === 'REJECTED')) {
-    throw new Error('Klaim ini sudah diputuskan oleh Admin 1 dan tidak perlu menunggu Admin 2.');
+    throw new Error('Klaim ini sudah diputuskan oleh Finance dan tidak perlu menunggu Admin 2.');
   }
 
   if (resolvedRole === 'admin_1') {
@@ -1344,7 +1344,7 @@ function seedInitialUsers_(ss) {
   const hrEmail = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL.toLowerCase().trim();
 
   const initialRows = [
-    ['Admin 1 (Mbak Mia Dev)', 'Management', 'Admin 1', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
+    ['Finance (Mbak Mia Dev)', 'Management', 'Finance', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
     ['Admin 2 & Atasan (Vincent)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Pusat', 'admin_2', true, ''],
     ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Pusat', 'hr_overtime', true, ''],
     ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Pusat', 'karyawan', true, admin2Email],
@@ -1629,8 +1629,7 @@ function uploadBase64ToDrive_(folderId, base64Data, fileName, mimeType) {
 function computeOverallStatus_(s1, s2) {
   if (s1 === 'REJECTED') return 'Ditolak';
   if (s1 === 'APPROVED') return 'Disetujui';
-  if (s2 === 'APPROVED' || s2 === 'REJECTED') return 'Menunggu Admin 1';
-  return 'Menunggu';
+  return 'Menunggu Tim Finance';
 }
 
 function computeOvertimeOverallStatus_(sSup, sHr, supEmail) {

@@ -6,6 +6,7 @@ import {
   WhitelistUser,
   WorkspaceBundle,
 } from '../types/reimbursement';
+import { computeOverallStatus } from '../utils/formatters';
 import { ACTIVE_FIREBASE_CONFIG } from './firebaseAuth';
 
 const PROJECT_SCOPE = (ACTIVE_FIREBASE_CONFIG.projectId || 'default')
@@ -158,6 +159,10 @@ export async function loadWorkspaceBundle(
   });
   return {
     ...res.bundle,
+    claims: (res.bundle.claims || []).map((c) => ({
+      ...c,
+      overallStatus: computeOverallStatus(c.statusAdmin1, c.statusAdmin2),
+    })),
     overtimes: res.bundle.overtimes || [],
     isSupervisor: Boolean(res.bundle.isSupervisor),
     isHrOvertime: Boolean(res.bundle.isHrOvertime),

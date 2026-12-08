@@ -303,7 +303,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        Admin 1 ({admin1Name})
+                        Finance ({admin1Name})
                       </span>
                       <AdminApprovalCell
                         status={claim.statusAdmin1}
@@ -514,11 +514,11 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
         description={
           pendingDecision === 'APPROVED'
             ? activeAdminSlot === 'admin_1'
-              ? `Anda akan menyetujui klaim ini sebagai Admin 1. Status klaim langsung menjadi Disetujui tanpa perlu menunggu ${admin2Name}.`
-              : `Anda akan menandai klaim ini disetujui oleh Admin 2. Status akhir tetap menunggu keputusan ${admin1Name}.`
+              ? `Anda akan menyetujui klaim ini sebagai Finance. Status klaim langsung menjadi Disetujui tanpa perlu menunggu ${admin2Name}.`
+              : `Anda akan menandai klaim ini disetujui oleh Admin 2. Status akhir tetap menunggu keputusan Finance (${admin1Name}).`
             : activeAdminSlot === 'admin_1'
-            ? `Anda akan menolak klaim ini sebagai Admin 1. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
-            : `Anda akan menandai penolakan sebagai Admin 2. Status akhir tetap menunggu keputusan ${admin1Name}.`
+            ? `Anda akan menolak klaim ini sebagai Finance. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
+            : `Anda akan menandai penolakan sebagai Admin 2. Status akhir tetap menunggu keputusan Finance (${admin1Name}).`
         }
         details={[
           { label: 'ID Klaim', value: claim.id },

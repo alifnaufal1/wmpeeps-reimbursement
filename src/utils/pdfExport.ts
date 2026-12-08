@@ -64,10 +64,10 @@ function overallStatusPdfLabel(status: ReimbursementClaim['overallStatus']): str
       return 'DISETUJUI';
     case 'Ditolak':
       return 'DITOLAK';
+    case 'Menunggu Tim Finance':
     case 'Menunggu Admin 1':
-      return 'MENUNGGU ADMIN 1';
     default:
-      return 'MENUNGGU';
+      return 'MENUNGGU TIM FINANCE';
   }
 }
 
@@ -79,6 +79,7 @@ function overallStatusColor(
       return [22, 163, 74];
     case 'Ditolak':
       return [220, 38, 38];
+    case 'Menunggu Tim Finance':
     case 'Menunggu Admin 1':
       return [3, 51, 103];
     default:
@@ -295,7 +296,7 @@ export async function downloadClaimPdf({
 
   const adminRows = [
     {
-      title: `Admin 1 (${admin1Name})`,
+      title: `Finance (${admin1Name})`,
       status: approvalLabelId(claim.statusAdmin1),
       actedAt: claim.admin1ActedAt ? formatDateTimeId(claim.admin1ActedAt) : '—',
       note: claim.admin1Note || '—',
