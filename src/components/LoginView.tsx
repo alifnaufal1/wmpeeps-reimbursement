@@ -15,8 +15,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
 }) => {
   return (
     <div className="min-h-screen bg-[#ffffff] text-[#272422] flex flex-col lg:flex-row">
-      {/* Left Brand Anchor Column */}
-      <div className="lg:w-[46%] bg-[#0a172e] text-white px-8 py-12 lg:px-14 lg:py-16 flex flex-col justify-between">
+      {/* Compact Mobile Top Brand Bar */}
+      <header className="flex lg:hidden items-center justify-between gap-3 bg-[#0a172e] px-5 py-3.5 text-white shrink-0">
+        <span className="font-display text-lg font-bold tracking-tight text-white">
+          People Space
+        </span>
+        <span className="text-xs font-medium text-slate-300">
+          Portal Reimbursement & Overtime
+        </span>
+      </header>
+
+      {/* Desktop Left Brand Anchor Column */}
+      <div className="hidden lg:flex lg:w-[46%] bg-[#0a172e] text-white px-14 py-16 flex-col justify-between">
         <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-6">
           <span className="font-display text-2xl font-bold tracking-tight text-white">
             People Space
@@ -26,8 +36,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </span>
         </div>
 
-        <div className="my-12 lg:my-auto max-w-md">
-          <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
+        <div className="my-auto max-w-md">
+          <h1 className="font-display text-4xl font-bold leading-tight text-white [text-wrap:balance]">
             Pengajuan dan Persetujuan Reimbursement Terpusat
           </h1>
         </div>
@@ -37,9 +47,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
       </div>
 
-      {/* Right Sign-In Column */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 lg:px-16 bg-white">
-        <div className="w-full max-w-md space-y-8">
+      {/* Right / Mobile Sign-In Section */}
+      <div className="flex-1 flex items-center justify-center px-5 py-8 lg:px-16 lg:py-12 bg-white">
+        <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 space-y-6 lg:rounded-none lg:border-0 lg:p-0 lg:space-y-8">
           <div className="space-y-2">
             <p className="text-xs font-semibold tracking-wide text-[#033367]">
               Masuk dengan Akun Google
