@@ -130,8 +130,22 @@ function MainApp() {
       setIsLoadingData(true);
       setDataError(null);
       try {
-        const idToken = await getVerifiedIdToken();
-        const loaded = await loadWorkspaceBundle(targetUrl, idToken);
+        let loaded: WorkspaceBundle;
+        try {
+          const idToken = await getVerifiedIdToken();
+          loaded = await loadWorkspaceBundle(targetUrl, idToken);
+        } catch (firstErr) {
+          const msg = firstErr instanceof Error ? firstErr.message : '';
+          if (
+            msg.includes('INVALID_ID_TOKEN') ||
+            msg.includes('TOKEN_EXPIRED')
+          ) {
+            const freshToken = await getVerifiedIdToken(true);
+            loaded = await loadWorkspaceBundle(targetUrl, freshToken);
+          } else {
+            throw firstErr;
+          }
+        }
         setBundle(loaded);
 
         const canReimburseAdmin =

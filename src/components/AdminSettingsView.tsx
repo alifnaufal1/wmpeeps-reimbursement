@@ -25,6 +25,7 @@ import {
   WhitelistUser,
 } from '../types/reimbursement';
 import { buildAppsScriptCode } from '../utils/appsScriptTemplate';
+import { computeOvertimeHourlyRate, formatRupiah } from '../utils/formatters';
 import { ConfirmModal } from './ConfirmModal';
 import { PaginationBar } from './PaginationBar';
 import { SearchableSelect } from './SearchableSelect';
@@ -411,9 +412,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   }, [filteredUsers, safeUserPage, userPageSize]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200 pb-4">
         <SegmentedTabs<'whitelist' | 'config' | 'appscript'>
           options={[
             {
@@ -436,7 +437,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
           size="md"
         />
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={handleCopyShareLink}
@@ -463,12 +464,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
       {/* Tab 1: Whitelist Karyawan (HR Columns) */}
       {activeSubTab === 'whitelist' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="space-y-5 sm:space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
             {/* Single Add */}
             <form
               onSubmit={handleAddSingleUser}
-              className="lg:col-span-6 rounded-lg border border-slate-200 bg-white p-5 space-y-4"
+              className="lg:col-span-6 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4"
             >
               <div className="flex items-center gap-2 text-[#0a172e]">
                 <UserPlus className="h-4 w-4 text-[#ef8423]" />
@@ -614,7 +615,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </form>
 
             {/* Bulk Paste directly from HR Spreadsheet */}
-            <div className="lg:col-span-6 rounded-lg border border-slate-200 bg-white p-5 flex flex-col justify-between space-y-4">
+            <div className="lg:col-span-6 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between space-y-4">
               <div className="space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-[#0a172e]">
@@ -655,7 +656,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
           {/* Whitelist Table + Save Bar */}
           <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 px-4 sm:px-5 py-4">
               <div>
                 <h3 className="text-sm font-bold text-[#0a172e]">
                   Data Karyawan Terdaftar (Tab Users)
@@ -665,7 +666,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                   melihat riwayat miliknya sendiri.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <div className="relative w-full sm:w-64">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <input
@@ -691,127 +692,239 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th className="px-5 py-3 whitespace-nowrap">Full Name</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Organization</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Job Position</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Job Level</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Email</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Branch Name</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Atasan (Overtime)</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Role</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Status</th>
-                    <th className="px-5 py-3 text-right whitespace-nowrap">Hapus</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {filteredUsers.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={10}
-                        className="px-5 py-8 text-center text-slate-500"
-                      >
-                        {userDrafts.length === 0
-                          ? 'Belum ada data karyawan. Tempel data HR di atas atau langsung ke tab Users di Google Spreadsheet.'
-                          : 'Tidak ada data karyawan yang cocok dengan kata kunci pencarian.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedUsers.map((u) => (
-                      <tr key={u.email} className="hover:bg-slate-50/70">
-                        <td className="px-5 py-3 font-semibold text-[#0a172e] whitespace-nowrap">
-                          {u.fullName}
-                        </td>
-                        <td className="px-4 py-3 text-[#272422] whitespace-nowrap">
-                          {u.organization || '—'}
-                        </td>
-                        <td className="px-4 py-3 text-[#272422] whitespace-nowrap">
-                          {u.jobPosition || '—'}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                          {u.jobLevel || '—'}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[#0a172e] whitespace-nowrap">
-                          {u.email}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                          {u.branchName || '—'}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <select
-                            value={(u.supervisorEmail || '').toLowerCase()}
-                            onChange={(e) =>
-                              handleUpdateUserSupervisor(u.email, e.target.value)
-                            }
-                            aria-label={`Atasan langsung untuk ${u.fullName}`}
-                            className="max-w-[200px] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
-                          >
-                            <option value="">— Tanpa Atasan —</option>
-                            {supervisorSelectOptions
-                              .filter(
-                                (opt) => opt.value !== u.email.toLowerCase()
-                              )
-                              .map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                          </select>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <select
-                            value={u.role}
-                            onChange={(e) =>
-                              handleUpdateUserRole(
-                                u.email,
-                                e.target.value as UserRole
-                              )
-                            }
-                            aria-label={`Role aplikasi untuk ${u.fullName}`}
-                            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-[#033367] focus:border-[#ef8423] focus:outline-none"
-                          >
-                            <option value="karyawan">Karyawan</option>
-                            <option value="hr_overtime">
-                              HR Overtime ({hrOvertimeName})
-                            </option>
-                            <option value="admin_1">
-                              Admin 1 ({admin1Name})
-                            </option>
-                            <option value="admin_2">
-                              Admin 2 ({admin2Name})
-                            </option>
-                          </select>
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+            {filteredUsers.length === 0 ? (
+              <div className="px-5 py-8 text-center text-xs text-slate-500">
+                {userDrafts.length === 0
+                  ? 'Belum ada data karyawan. Tempel data HR di atas atau langsung ke tab Users di Google Spreadsheet.'
+                  : 'Tidak ada data karyawan yang cocok dengan kata kunci pencarian.'}
+              </div>
+            ) : (
+              <>
+                {/* Mobile Card List */}
+                <div className="md:hidden divide-y divide-slate-200">
+                  {paginatedUsers.map((u) => {
+                    const hrMeta = [
+                      u.organization,
+                      u.jobPosition,
+                      u.jobLevel,
+                      u.branchName,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    return (
+                      <div key={u.email} className="p-4 space-y-3 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#0a172e]">
+                              {u.fullName}
+                            </p>
+                            <p className="font-mono text-[11px] text-slate-500 break-all">
+                              {u.email}
+                            </p>
+                            {hrMeta && (
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                {hrMeta}
+                              </p>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => handleToggleActive(u.email)}
-                            className={`text-xs font-semibold hover:underline ${
-                              u.active ? 'text-[#16A34A]' : 'text-slate-400'
+                            className={`shrink-0 rounded border px-2 py-1 text-[11px] font-semibold ${
+                              u.active
+                                ? 'border-emerald-200 bg-emerald-50 text-[#16A34A]'
+                                : 'border-slate-200 bg-slate-50 text-slate-500'
                             }`}
                           >
                             {u.active ? 'Aktif' : 'Nonaktif'}
                           </button>
-                        </td>
-                        <td className="px-5 py-3 text-right whitespace-nowrap">
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                              Atasan (Overtime)
+                            </label>
+                            <select
+                              value={(u.supervisorEmail || '').toLowerCase()}
+                              onChange={(e) =>
+                                handleUpdateUserSupervisor(
+                                  u.email,
+                                  e.target.value
+                                )
+                              }
+                              aria-label={`Atasan langsung untuk ${u.fullName}`}
+                              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                            >
+                              <option value="">— Tanpa Atasan —</option>
+                              {supervisorSelectOptions
+                                .filter(
+                                  (opt) => opt.value !== u.email.toLowerCase()
+                                )
+                                .map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                              Role Aplikasi
+                            </label>
+                            <select
+                              value={u.role}
+                              onChange={(e) =>
+                                handleUpdateUserRole(
+                                  u.email,
+                                  e.target.value as UserRole
+                                )
+                              }
+                              aria-label={`Role aplikasi untuk ${u.fullName}`}
+                              className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#033367] focus:border-[#ef8423] focus:outline-none"
+                            >
+                              <option value="karyawan">Karyawan</option>
+                              <option value="hr_overtime">
+                                HR Overtime ({hrOvertimeName})
+                              </option>
+                              <option value="admin_1">
+                                Admin 1 ({admin1Name})
+                              </option>
+                              <option value="admin_2">
+                                Admin 2 ({admin2Name})
+                              </option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end pt-1">
                           <button
                             type="button"
                             onClick={() => handleRemoveDraftUser(u.email)}
-                            className="inline-flex items-center gap-1 text-[#DC2626] hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#DC2626] hover:underline"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
-                            <span>Hapus</span>
+                            <span>Hapus dari Daftar</span>
                           </button>
-                        </td>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop & Tablet Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                        <th className="px-5 py-3 whitespace-nowrap">Full Name</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Organization</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Job Position</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Job Level</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Email</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Branch Name</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Atasan (Overtime)</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Role</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                        <th className="px-5 py-3 text-right whitespace-nowrap">Hapus</th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {paginatedUsers.map((u) => (
+                        <tr key={u.email} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-3 font-semibold text-[#0a172e] whitespace-nowrap">
+                            {u.fullName}
+                          </td>
+                          <td className="px-4 py-3 text-[#272422] whitespace-nowrap">
+                            {u.organization || '—'}
+                          </td>
+                          <td className="px-4 py-3 text-[#272422] whitespace-nowrap">
+                            {u.jobPosition || '—'}
+                          </td>
+                          <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                            {u.jobLevel || '—'}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[#0a172e] whitespace-nowrap">
+                            {u.email}
+                          </td>
+                          <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                            {u.branchName || '—'}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <select
+                              value={(u.supervisorEmail || '').toLowerCase()}
+                              onChange={(e) =>
+                                handleUpdateUserSupervisor(u.email, e.target.value)
+                              }
+                              aria-label={`Atasan langsung untuk ${u.fullName}`}
+                              className="max-w-[200px] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                            >
+                              <option value="">— Tanpa Atasan —</option>
+                              {supervisorSelectOptions
+                                .filter(
+                                  (opt) => opt.value !== u.email.toLowerCase()
+                                )
+                                .map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <select
+                              value={u.role}
+                              onChange={(e) =>
+                                handleUpdateUserRole(
+                                  u.email,
+                                  e.target.value as UserRole
+                                )
+                              }
+                              aria-label={`Role aplikasi untuk ${u.fullName}`}
+                              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-[#033367] focus:border-[#ef8423] focus:outline-none"
+                            >
+                              <option value="karyawan">Karyawan</option>
+                              <option value="hr_overtime">
+                                HR Overtime ({hrOvertimeName})
+                              </option>
+                              <option value="admin_1">
+                                Admin 1 ({admin1Name})
+                              </option>
+                              <option value="admin_2">
+                                Admin 2 ({admin2Name})
+                              </option>
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(u.email)}
+                              className={`text-xs font-semibold hover:underline ${
+                                u.active ? 'text-[#16A34A]' : 'text-slate-400'
+                              }`}
+                            >
+                              {u.active ? 'Aktif' : 'Nonaktif'}
+                            </button>
+                          </td>
+                          <td className="px-5 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDraftUser(u.email)}
+                              className="inline-flex items-center gap-1 text-[#DC2626] hover:underline"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Hapus</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
 
             {filteredUsers.length > 0 && (
               <PaginationBar
@@ -828,7 +941,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
       {/* Tab 2: Admin & Spreadsheet Config */}
       {activeSubTab === 'config' && (
-        <div className="max-w-3xl rounded-lg border border-slate-200 bg-white p-6 space-y-6">
+        <div className="max-w-3xl rounded-lg border border-slate-200 bg-white p-4 sm:p-6 space-y-6">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-[#0a172e]">
               Penetapan Admin 1, Admin 2 & Google Drive
@@ -984,7 +1097,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
               <div>
                 <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                  UMP Jakarta (Basis Bayaran Overtime)
+                  Basis Gaji / UMP Jakarta (IDR)
                 </label>
                 <input
                   type="number"
@@ -995,18 +1108,21 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                   className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs tabular-nums focus:border-[#ef8423] focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                  Persentase Bayaran Overtime (% dari UMP)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={overtimePayPercent}
-                  onChange={(e) => setOvertimePayPercent(e.target.value)}
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs tabular-nums focus:border-[#ef8423] focus:outline-none"
-                />
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex flex-col justify-center">
+                <span className="text-[11px] font-medium text-slate-500">
+                  Tarif Overtime per Jam (Gaji ÷ 173)
+                </span>
+                <span className="mt-0.5 font-mono text-sm font-bold text-[#033367] tabular-nums">
+                  {formatRupiah(
+                    Math.round(
+                      computeOvertimeHourlyRate(Number(overtimeUmpJakarta))
+                    )
+                  )}{' '}
+                  / jam
+                </span>
+                <span className="mt-0.5 text-[11px] text-slate-500">
+                  Rumus: (Gaji ÷ 173) × Total Durasi Disetujui
+                </span>
               </div>
             </div>
           </div>
@@ -1024,7 +1140,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               type="button"
               onClick={() => setConfirmAction({ type: 'save_config' })}
               disabled={isSaving}
-              className="rounded-md bg-[#ef8423] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60"
+              className="w-full sm:w-auto rounded-md bg-[#ef8423] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60"
             >
               {isSaving ? 'Menyimpan...' : 'Simpan Konfigurasi ke Sheet'}
             </button>
@@ -1035,9 +1151,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       {/* Tab 3: Apps Script Kode.gs (hanya Super Admin) */}
       {canEditSuperAdmin && activeSubTab === 'appscript' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
-            <div className="flex items-center gap-2.5">
-              <Code2 className="h-5 w-5 text-[#033367]" />
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200 px-4 sm:px-5 py-4">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <Code2 className="h-5 w-5 shrink-0 text-[#033367] mt-0.5 sm:mt-0" />
               <div>
                 <h3 className="text-sm font-bold text-[#0a172e]">
                   Backend Google Apps Script (Kode.gs)
@@ -1049,7 +1165,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={handleCopyCode}
@@ -1073,8 +1189,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-[#0a172e] p-5 overflow-x-auto">
-            <pre className="font-mono text-xs leading-relaxed text-slate-100">
+          <div className="bg-[#0a172e] p-3.5 sm:p-5 overflow-x-auto">
+            <pre className="font-mono text-[11px] sm:text-xs leading-relaxed text-slate-100">
               <code>{appsScriptCode}</code>
             </pre>
           </div>

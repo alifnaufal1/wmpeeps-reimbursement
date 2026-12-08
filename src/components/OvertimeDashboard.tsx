@@ -15,13 +15,14 @@ import {
 } from '../types/reimbursement';
 import {
   computeOvertimePay,
-  DEFAULT_OVERTIME_PAY_PERCENT,
   DEFAULT_OVERTIME_UMP_JAKARTA,
   exportOvertimesToCsv,
   formatDateId,
-  formatDurationId,
-  formatHoursDecimal,
+  formatDurationFromSeconds,
+  formatHoursCompact,
+  formatOvertimeDuration,
   formatRupiah,
+  getOvertimeSeconds,
 } from '../utils/formatters';
 import { downloadOvertimePdf } from '../utils/pdfExport';
 import { PaginationBar } from './PaginationBar';
@@ -69,7 +70,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   scriptUrl,
   hrName,
   overtimeUmpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
-  overtimePayPercent = DEFAULT_OVERTIME_PAY_PERCENT,
   isLoading,
   isRefreshing = false,
   onOpenNewOvertime,
@@ -192,8 +192,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     const approved = monthAndEmployeeScoped.filter(
       (o) => o.overallStatus === 'Disetujui'
     );
-    const approvedMinutes = approved.reduce(
-      (sum, o) => sum + (o.durationMinutes || 0),
+    const approvedSeconds = approved.reduce(
+      (sum, o) => sum + getOvertimeSeconds(o.durationHours, o.durationMinutes),
       0
     );
     const rejected = monthAndEmployeeScoped.filter(
@@ -207,7 +207,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       waitingNextCount: waitingNext.length,
       waitingAnyCount: waitingAny.length,
       approvedCount: approved.length,
-      approvedMinutes,
+      approvedSeconds,
       rejectedCount: rejected.length,
     };
   }, [monthAndEmployeeScoped, mode, normalizedCurrent, userByEmail]);
@@ -247,9 +247,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   }, [monthAndEmployeeScoped, filter, searchQuery, userByEmail, mode]);
 
   const getOvertimePay = (o: OvertimeRecord): number =>
-    typeof o.totalBayaran === 'number' && Number.isFinite(o.totalBayaran)
+    o.overallStatus === 'Disetujui' &&
+    typeof o.totalBayaran === 'number' &&
+    Number.isFinite(o.totalBayaran)
       ? o.totalBayaran
-      : computeOvertimePay(o.durationHours, overtimeUmpJakarta, overtimePayPercent);
+      : computeOvertimePay(o.durationHours, overtimeUmpJakarta);
 
   const employeeRecap = useMemo(() => {
     const map = new Map<
@@ -262,7 +264,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         approvedCount: number;
         pendingCount: number;
         rejectedCount: number;
-        approvedMinutes: number;
+        approvedSeconds: number;
         approvedPay: number;
       }
     >();
@@ -282,13 +284,16 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         approvedCount: 0,
         pendingCount: 0,
         rejectedCount: 0,
-        approvedMinutes: 0,
+        approvedSeconds: 0,
         approvedPay: 0,
       };
       existing.totalSubmissions += 1;
       if (o.overallStatus === 'Disetujui') {
         existing.approvedCount += 1;
-        existing.approvedMinutes += o.durationMinutes || 0;
+        existing.approvedSeconds += getOvertimeSeconds(
+          o.durationHours,
+          o.durationMinutes
+        );
         existing.approvedPay += getOvertimePay(o);
       } else if (
         o.overallStatus === 'Ditolak Atasan' ||
@@ -310,8 +315,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           item.email.toLowerCase().includes(q) ||
           item.meta.toLowerCase().includes(q)
       )
-      .sort((a, b) => b.approvedMinutes - a.approvedMinutes || a.name.localeCompare(b.name));
-  }, [monthAndEmployeeScoped, userByEmail, searchQuery, overtimeUmpJakarta, overtimePayPercent]);
+      .sort((a, b) => b.approvedSeconds - a.approvedSeconds || a.name.localeCompare(b.name));
+  }, [monthAndEmployeeScoped, userByEmail, searchQuery, overtimeUmpJakarta]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -341,6 +346,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         employeeProfile: profile || null,
         supervisorName: supProfile?.fullName || overtime.supervisorEmail,
         hrName,
+        overtimeUmpJakarta,
         scriptUrl,
       });
     } finally {
@@ -380,9 +386,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const showEmployeeCol = mode === 'supervisor' || mode === 'hr';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {mode === 'employee' ? (
           <>
             <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
@@ -453,15 +459,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           </>
         )}
 
-        <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+        <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
           <p className="text-xs font-medium text-slate-500">
             Total Jam Disetujui
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-[#16A34A] tabular-nums">
-            {formatDurationId(metrics.approvedMinutes)}
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#16A34A] tabular-nums">
+            {formatDurationFromSeconds(metrics.approvedSeconds)}
           </p>
           <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-            {formatHoursDecimal(metrics.approvedMinutes)} · {metrics.approvedCount}{' '}
+            {formatHoursCompact(metrics.approvedSeconds / 3600)} · {metrics.approvedCount}{' '}
             pengajuan selesai
           </p>
         </div>
@@ -490,7 +496,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
             <div className="h-full w-1/3 rounded-full bg-[#ef8423] animate-loading-bar" />
           </div>
         )}
-        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-4 sm:px-5 py-3.5 sm:py-4">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             {viewMode === 'list' ? (
               <SegmentedTabs
@@ -501,7 +507,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               />
             ) : (
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0a172e]">
-                <Users className="h-4 w-4 text-[#ef8423]" />
+                <Users className="h-4 w-4 shrink-0 text-[#ef8423]" />
                 <span>
                   Rekap Akumulasi Jam Overtime Disetujui per Karyawan
                   {monthFilter !== 'ALL'
@@ -511,7 +517,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
               {showEmployeeCol && (
                 <SegmentedTabs
                   options={viewModeOptions}
@@ -526,7 +532,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 value={monthFilter}
                 onChange={(e) => setMonthFilter(e.target.value)}
                 aria-label="Filter bulan overtime"
-                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
               >
                 <option value="ALL">Semua Bulan</option>
                 {monthOptions.map((ym) => (
@@ -541,7 +547,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                   value={employeeFilter}
                   onChange={(e) => setEmployeeFilter(e.target.value)}
                   aria-label="Filter karyawan"
-                  className="max-w-[200px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                  className="w-full sm:w-auto sm:max-w-[200px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
                 >
                   <option value="ALL">Semua Karyawan</option>
                   {employeeOptions.map((emp) => (
@@ -552,7 +558,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 </select>
               )}
 
-              <div className="relative flex-1 sm:w-64">
+              <div className="relative w-full sm:w-64">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -571,10 +577,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    exportOvertimesToCsv(filteredOvertimes, hrName, users)
+                    exportOvertimesToCsv(
+                      filteredOvertimes,
+                      hrName,
+                      users,
+                      overtimeUmpJakarta
+                    )
                   }
                   disabled={filteredOvertimes.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap w-full sm:w-auto"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Ekspor CSV</span>
@@ -618,78 +629,118 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th className="px-5 py-3 whitespace-nowrap">Karyawan</th>
-                    <th className="px-4 py-3 text-right whitespace-nowrap">
-                      Total Pengajuan
-                    </th>
-                    <th className="px-4 py-3 text-right whitespace-nowrap">
-                      Menunggu
-                    </th>
-                    <th className="px-4 py-3 text-right whitespace-nowrap">
-                      Disetujui
-                    </th>
-                    <th className="px-4 py-3 text-right whitespace-nowrap">
-                      Ditolak
-                    </th>
-                    <th className="px-4 py-3 text-right whitespace-nowrap">
-                      Total Jam Disetujui
-                    </th>
-                    <th className="px-5 py-3 text-right whitespace-nowrap">
-                      Estimasi Bayaran
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 text-xs">
-                  {employeeRecap.map((item) => (
-                    <tr
-                      key={item.email}
-                      className="transition-colors hover:bg-slate-50/80"
-                    >
-                      <td className="px-5 py-3">
-                        <p className="font-semibold text-[#0a172e]">
+            <>
+              <div className="md:hidden divide-y divide-slate-200">
+                {employeeRecap.map((item) => (
+                  <div key={item.email} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#0a172e] truncate">
                           {item.name}
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-slate-500 truncate">
                           {item.email}
                         </p>
                         {item.meta && (
-                          <p className="text-[11px] text-slate-500 mt-0.5">
+                          <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                             {item.meta}
                           </p>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#0a172e]">
-                        {item.totalSubmissions}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#D97706]">
-                        {item.pendingCount}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#16A34A]">
-                        {item.approvedCount}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#DC2626]">
-                        {item.rejectedCount}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <p className="font-mono font-bold text-[#0a172e] tabular-nums">
-                          {formatDurationId(item.approvedMinutes)}
-                        </p>
-                        <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-                          {formatHoursDecimal(item.approvedMinutes)}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3 text-right font-mono font-semibold text-[#033367] tabular-nums whitespace-nowrap">
+                      </div>
+                      <span className="font-mono font-bold text-[#033367] tabular-nums shrink-0">
                         {formatRupiah(item.approvedPay)}
-                      </td>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600 tabular-nums">
+                      <span>
+                        Disetujui:{' '}
+                        <strong className="font-mono text-[#0a172e]">
+                          {formatDurationFromSeconds(item.approvedSeconds)}
+                        </strong>{' '}
+                        ({formatHoursCompact(item.approvedSeconds / 3600)})
+                      </span>
+                      <span className="font-mono">
+                        {item.approvedCount} ACC · {item.pendingCount} Pending ·{' '}
+                        {item.rejectedCount} Tolak
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                      <th className="px-5 py-3 whitespace-nowrap">Karyawan</th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">
+                        Total Pengajuan
+                      </th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">
+                        Menunggu
+                      </th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">
+                        Disetujui
+                      </th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">
+                        Ditolak
+                      </th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">
+                        Total Jam Disetujui
+                      </th>
+                      <th className="px-5 py-3 text-right whitespace-nowrap">
+                        Estimasi Bayaran
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-xs">
+                    {employeeRecap.map((item) => (
+                      <tr
+                        key={item.email}
+                        className="transition-colors hover:bg-slate-50/80"
+                      >
+                        <td className="px-5 py-3">
+                          <p className="font-semibold text-[#0a172e]">
+                            {item.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {item.email}
+                          </p>
+                          {item.meta && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {item.meta}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#0a172e]">
+                          {item.totalSubmissions}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#D97706]">
+                          {item.pendingCount}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#16A34A]">
+                          {item.approvedCount}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono tabular-nums text-[#DC2626]">
+                          {item.rejectedCount}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <p className="font-mono font-bold text-[#0a172e] tabular-nums">
+                            {formatDurationFromSeconds(item.approvedSeconds)}
+                          </p>
+                          <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+                            {formatHoursCompact(item.approvedSeconds / 3600)}
+                          </p>
+                        </td>
+                        <td className="px-5 py-3 text-right font-mono font-semibold text-[#033367] tabular-nums whitespace-nowrap">
+                          {formatRupiah(item.approvedPay)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         ) : filteredOvertimes.length === 0 ? (
           <div className="px-6 py-14 text-center space-y-3">
@@ -720,213 +771,345 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                  <th className="px-5 py-3 whitespace-nowrap">
-                    ID & Waktu Lembur
-                  </th>
-                  {showEmployeeCol && (
-                    <th className="px-4 py-3 whitespace-nowrap">Karyawan</th>
-                  )}
-                  <th className="px-4 py-3 text-right whitespace-nowrap">
-                    Durasi & Bayaran
-                  </th>
-                  <th className="px-4 py-3 whitespace-nowrap">
-                    Detail Overtime
-                  </th>
-                  <th className="px-4 py-3 whitespace-nowrap">Status Atasan</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Status HR</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
-                  <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
-                {isRefreshing && (
-                  <tr aria-hidden="true" className="bg-[#fde7c2]/20">
-                    <td className="px-5 py-3">
-                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
-                      <div className="mt-1.5 h-3 w-24 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    {showEmployeeCol && (
-                      <td className="px-4 py-3">
-                        <div className="h-3.5 w-28 animate-pulse rounded bg-slate-200" />
-                        <div className="mt-1.5 h-3 w-36 animate-pulse rounded bg-slate-100" />
-                      </td>
-                    )}
-                    <td className="px-4 py-3">
-                      <div className="ml-auto h-3.5 w-16 animate-pulse rounded bg-slate-200" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-3.5 w-44 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-3.5 w-24 animate-pulse rounded bg-slate-200" />
-                    </td>
-                    <td className="px-5 py-3">
-                      <div className="ml-auto h-6 w-16 animate-pulse rounded bg-slate-100" />
-                    </td>
-                  </tr>
-                )}
-                {paginatedOvertimes.map((overtime) => {
-                  const profile = userByEmail.get(
-                    overtime.employeeEmail.toLowerCase()
-                  );
-                  const hrMeta = profile
-                    ? [
-                        profile.jobPosition,
-                        profile.organization,
-                        profile.branchName,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : '';
-                  const supProfile = overtime.supervisorEmail
-                    ? userByEmail.get(overtime.supervisorEmail.toLowerCase())
-                    : undefined;
-                  const actionNeeded = needsMyAction(overtime);
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {paginatedOvertimes.map((overtime) => {
+                const profile = userByEmail.get(
+                  overtime.employeeEmail.toLowerCase()
+                );
+                const actionNeeded = needsMyAction(overtime);
+                const hasAdjusted =
+                  typeof overtime.requestedDurationHours === 'number' &&
+                  Math.abs(
+                    overtime.requestedDurationHours - overtime.durationHours
+                  ) >= 0.0005;
 
-                  return (
-                    <tr
-                      key={overtime.id}
-                      className="transition-colors hover:bg-slate-50/80"
-                    >
-                      <td className="px-5 py-3 align-top whitespace-nowrap">
-                        <p className="font-mono font-semibold text-[#0a172e]">
-                          {overtime.id}
-                        </p>
-                        <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
-                          {formatDateId(overtime.overtimeDate)}
-                        </p>
-                        <p className="text-[11px] font-mono text-slate-500 tabular-nums">
-                          {overtime.startTime} – {overtime.endTime}
-                        </p>
-                      </td>
-
-                      {showEmployeeCol && (
-                        <td className="px-4 py-3 align-top whitespace-nowrap">
-                          <p className="font-semibold text-[#0a172e]">
+                return (
+                  <div key={overtime.id} className="p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-semibold text-[#0a172e]">
+                            {overtime.id}
+                          </span>
+                          <span className="text-slate-300">·</span>
+                          <OvertimeOverallStatusText
+                            status={overtime.overallStatus}
+                          />
+                        </div>
+                        {showEmployeeCol && (
+                          <p className="font-semibold text-[#0a172e] mt-1 truncate">
                             {profile?.fullName || overtime.employeeName}
                           </p>
-                          <p className="text-[11px] text-slate-500">
-                            {overtime.employeeEmail}
-                          </p>
-                          {hrMeta && (
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                              {hrMeta}
-                            </p>
-                          )}
-                        </td>
-                      )}
-
-                      <td className="px-4 py-3 align-top text-right whitespace-nowrap">
-                        <p className="font-mono font-semibold text-[#0a172e] tabular-nums">
-                          {formatDurationId(overtime.durationMinutes)}
+                        )}
+                        <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                          {formatDateId(overtime.overtimeDate)} ·{' '}
+                          {overtime.startTime}–{overtime.endTime}
                         </p>
-                        <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
-                          {formatHoursDecimal(overtime.durationMinutes)}
-                        </p>
-                        {typeof overtime.requestedDurationHours === 'number' &&
-                          Math.abs(
-                            overtime.requestedDurationHours -
-                              overtime.durationHours
-                          ) >= 0.01 && (
-                            <p className="text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
-                              Diajukan: {overtime.requestedDurationHours.toFixed(2)} jam
-                            </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-mono font-bold text-[#0a172e] tabular-nums">
+                          {formatOvertimeDuration(
+                            overtime.durationHours,
+                            overtime.durationMinutes
                           )}
-                        <p className="text-[11px] font-mono font-semibold text-[#033367] tabular-nums mt-0.5">
+                        </p>
+                        <p className="font-mono font-semibold text-[#033367] tabular-nums mt-0.5">
                           {formatRupiah(getOvertimePay(overtime))}
                         </p>
-                      </td>
+                      </div>
+                    </div>
 
-                      <td className="px-4 py-3 align-top max-w-xs">
-                        <p className="text-[#272422] line-clamp-2">
-                          {overtime.reason}
-                        </p>
-                        {(overtime.overallStatus === 'Ditolak Atasan' ||
-                          overtime.overallStatus === 'Ditolak HR') &&
-                          (overtime.supervisorNote || overtime.hrNote) && (
-                            <p className="mt-1 text-[11px] text-[#DC2626]">
-                              Alasan ditolak:{' '}
-                              {overtime.hrNote || overtime.supervisorNote}
-                            </p>
-                          )}
-                      </td>
+                    {hasAdjusted && (
+                      <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                        Diajukan awal:{' '}
+                        {formatOvertimeDuration(
+                          overtime.requestedDurationHours ?? overtime.durationHours
+                        )}
+                      </p>
+                    )}
 
-                      <td className="px-4 py-3 align-top">
-                        <AdminApprovalCell
-                          status={overtime.statusSupervisor}
-                          adminLabel={
-                            supProfile?.fullName ||
-                            overtime.supervisorEmail ||
-                            'Atasan'
-                          }
-                        />
-                      </td>
+                    <p className="text-[#272422] line-clamp-2 leading-relaxed">
+                      {overtime.reason}
+                    </p>
 
-                      <td className="px-4 py-3 align-top">
-                        <AdminApprovalCell
-                          status={overtime.statusHr}
-                          adminLabel={hrName}
-                        />
-                      </td>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                        <span>
+                          Atasan:{' '}
+                          <strong className="text-[#0a172e]">
+                            {overtime.statusSupervisor === 'APPROVED'
+                              ? 'ACC'
+                              : overtime.statusSupervisor === 'REJECTED'
+                              ? 'Ditolak'
+                              : 'Menunggu'}
+                          </strong>
+                        </span>
+                        <span>
+                          HR:{' '}
+                          <strong className="text-[#0a172e]">
+                            {overtime.statusHr === 'APPROVED'
+                              ? 'ACC'
+                              : overtime.statusHr === 'REJECTED'
+                              ? 'Ditolak'
+                              : 'Menunggu'}
+                          </strong>
+                        </span>
+                      </div>
 
-                      <td className="px-4 py-3 align-top">
-                        <OvertimeOverallStatusText
-                          status={overtime.overallStatus}
-                        />
-                      </td>
-
-                      <td className="px-5 py-3 align-top text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {showEmployeeCol && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleDownloadPdf(overtime, profile)
-                              }
-                              disabled={downloadingPdfId === overtime.id}
-                              title="Unduh laporan overtime sebagai PDF"
-                              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#272422] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
-                            >
-                              <FileDown className="h-3.5 w-3.5 text-[#033367]" />
-                              <span>
-                                {downloadingPdfId === overtime.id
-                                  ? 'PDF...'
-                                  : 'PDF'}
-                              </span>
-                            </button>
-                          )}
+                      <div className="flex items-center gap-2">
+                        {showEmployeeCol && (
                           <button
                             type="button"
-                            onClick={() => onInspectOvertime(overtime)}
-                            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                              actionNeeded
-                                ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
-                                : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
-                            }`}
+                            onClick={() =>
+                              handleDownloadPdf(overtime, profile)
+                            }
+                            disabled={downloadingPdfId === overtime.id}
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#272422] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
                           >
-                            <Eye className="h-3.5 w-3.5" />
+                            <FileDown className="h-3.5 w-3.5 text-[#033367]" />
                             <span>
-                              {actionNeeded ? 'Tinjau & Bukti' : 'Detail'}
+                              {downloadingPdfId === overtime.id ? '...' : 'PDF'}
                             </span>
                           </button>
-                        </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onInspectOvertime(overtime)}
+                          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            actionNeeded
+                              ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
+                              : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
+                          }`}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>
+                            {actionNeeded ? 'Tinjau & Bukti' : 'Detail'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop / Tablet Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                    <th className="px-5 py-3 whitespace-nowrap">
+                      ID & Waktu Lembur
+                    </th>
+                    {showEmployeeCol && (
+                      <th className="px-4 py-3 whitespace-nowrap">Karyawan</th>
+                    )}
+                    <th className="px-4 py-3 text-right whitespace-nowrap">
+                      Durasi & Bayaran
+                    </th>
+                    <th className="px-4 py-3 whitespace-nowrap">
+                      Detail Overtime
+                    </th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status Atasan</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status HR</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
+                    <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-xs">
+                  {isRefreshing && (
+                    <tr aria-hidden="true" className="bg-[#fde7c2]/20">
+                      <td className="px-5 py-3">
+                        <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
+                        <div className="mt-1.5 h-3 w-24 animate-pulse rounded bg-slate-100" />
+                      </td>
+                      {showEmployeeCol && (
+                        <td className="px-4 py-3">
+                          <div className="h-3.5 w-28 animate-pulse rounded bg-slate-200" />
+                          <div className="mt-1.5 h-3 w-36 animate-pulse rounded bg-slate-100" />
+                        </td>
+                      )}
+                      <td className="px-4 py-3">
+                        <div className="ml-auto h-3.5 w-16 animate-pulse rounded bg-slate-200" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="h-3.5 w-44 animate-pulse rounded bg-slate-100" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="h-3.5 w-24 animate-pulse rounded bg-slate-200" />
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="ml-auto h-6 w-16 animate-pulse rounded bg-slate-100" />
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  )}
+                  {paginatedOvertimes.map((overtime) => {
+                    const profile = userByEmail.get(
+                      overtime.employeeEmail.toLowerCase()
+                    );
+                    const hrMeta = profile
+                      ? [
+                          profile.jobPosition,
+                          profile.organization,
+                          profile.branchName,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : '';
+                    const supProfile = overtime.supervisorEmail
+                      ? userByEmail.get(overtime.supervisorEmail.toLowerCase())
+                      : undefined;
+                    const actionNeeded = needsMyAction(overtime);
+
+                    return (
+                      <tr
+                        key={overtime.id}
+                        className="transition-colors hover:bg-slate-50/80"
+                      >
+                        <td className="px-5 py-3 align-top whitespace-nowrap">
+                          <p className="font-mono font-semibold text-[#0a172e]">
+                            {overtime.id}
+                          </p>
+                          <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
+                            {formatDateId(overtime.overtimeDate)}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            {overtime.startTime} – {overtime.endTime}
+                          </p>
+                        </td>
+
+                        {showEmployeeCol && (
+                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                            <p className="font-semibold text-[#0a172e]">
+                              {profile?.fullName || overtime.employeeName}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {overtime.employeeEmail}
+                            </p>
+                            {hrMeta && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {hrMeta}
+                              </p>
+                            )}
+                          </td>
+                        )}
+
+                        <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                          <p className="font-mono font-semibold text-[#0a172e] tabular-nums">
+                            {formatOvertimeDuration(
+                              overtime.durationHours,
+                              overtime.durationMinutes
+                            )}
+                          </p>
+                          <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
+                            {formatHoursCompact(overtime.durationHours)}
+                          </p>
+                          {typeof overtime.requestedDurationHours === 'number' &&
+                            Math.abs(
+                              overtime.requestedDurationHours -
+                                overtime.durationHours
+                            ) >= 0.0005 && (
+                              <p className="text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
+                                Diajukan:{' '}
+                                {formatOvertimeDuration(
+                                  overtime.requestedDurationHours
+                                )}
+                              </p>
+                            )}
+                          <p className="text-[11px] font-mono font-semibold text-[#033367] tabular-nums mt-0.5">
+                            {formatRupiah(getOvertimePay(overtime))}
+                          </p>
+                        </td>
+
+                        <td className="px-4 py-3 align-top max-w-xs">
+                          <p className="text-[#272422] line-clamp-2">
+                            {overtime.reason}
+                          </p>
+                          {(overtime.overallStatus === 'Ditolak Atasan' ||
+                            overtime.overallStatus === 'Ditolak HR') &&
+                            (overtime.supervisorNote || overtime.hrNote) && (
+                              <p className="mt-1 text-[11px] text-[#DC2626]">
+                                Alasan ditolak:{' '}
+                                {overtime.hrNote || overtime.supervisorNote}
+                              </p>
+                            )}
+                        </td>
+
+                        <td className="px-4 py-3 align-top">
+                          <AdminApprovalCell
+                            status={overtime.statusSupervisor}
+                            adminLabel={
+                              supProfile?.fullName ||
+                              overtime.supervisorEmail ||
+                              'Atasan'
+                            }
+                          />
+                        </td>
+
+                        <td className="px-4 py-3 align-top">
+                          <AdminApprovalCell
+                            status={overtime.statusHr}
+                            adminLabel={hrName}
+                          />
+                        </td>
+
+                        <td className="px-4 py-3 align-top">
+                          <OvertimeOverallStatusText
+                            status={overtime.overallStatus}
+                          />
+                        </td>
+
+                        <td className="px-5 py-3 align-top text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {showEmployeeCol && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDownloadPdf(overtime, profile)
+                                }
+                                disabled={downloadingPdfId === overtime.id}
+                                title="Unduh laporan overtime sebagai PDF"
+                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#272422] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                              >
+                                <FileDown className="h-3.5 w-3.5 text-[#033367]" />
+                                <span>
+                                  {downloadingPdfId === overtime.id
+                                    ? 'PDF...'
+                                    : 'PDF'}
+                                </span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onInspectOvertime(overtime)}
+                              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                actionNeeded
+                                  ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
+                                  : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
+                              }`}
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>
+                                {actionNeeded ? 'Tinjau & Bukti' : 'Detail'}
+                              </span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {!isLoading && viewMode === 'list' && filteredOvertimes.length > 0 && (

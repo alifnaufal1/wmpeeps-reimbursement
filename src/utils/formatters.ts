@@ -116,32 +116,88 @@ export function calculateOvertimeDuration(
   };
 }
 
+export function getOvertimeSeconds(
+  durationHours: number,
+  durationMinutes?: number
+): number {
+  const safeHours = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
+  if (
+    typeof durationMinutes === 'number' &&
+    Number.isFinite(durationMinutes) &&
+    Math.abs(safeHours - durationMinutes / 60) >= 0.001
+  ) {
+    return Math.max(0, Math.round(durationMinutes * 60));
+  }
+  return Math.max(0, Math.round(safeHours * 3600));
+}
+
+export function splitSecondsToHms(totalSeconds: number): {
+  hours: number;
+  minutes: number;
+  seconds: number;
+} {
+  const safe = Math.max(0, Math.round(totalSeconds || 0));
+  return {
+    hours: Math.floor(safe / 3600),
+    minutes: Math.floor((safe % 3600) / 60),
+    seconds: safe % 60,
+  };
+}
+
+export function formatDurationFromSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds || 0));
+  if (safe === 0) return '0 menit';
+  const { hours, minutes, seconds } = splitSecondsToHms(safe);
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} jam`);
+  if (minutes > 0) parts.push(`${minutes} menit`);
+  if (seconds > 0) parts.push(`${seconds} detik`);
+  return parts.join(' ');
+}
+
+export function formatOvertimeDuration(
+  durationHours: number,
+  durationMinutes?: number
+): string {
+  return formatDurationFromSeconds(
+    getOvertimeSeconds(durationHours, durationMinutes)
+  );
+}
+
+export function formatHoursCompact(durationHours: number): string {
+  const safe = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
+  return `${Number(safe.toFixed(4)).toString()} jam`;
+}
+
 export function formatDurationId(minutes: number): string {
-  const safe = Math.max(0, Math.round(minutes || 0));
-  const hrs = Math.floor(safe / 60);
-  const mins = safe % 60;
-  if (hrs > 0 && mins > 0) return `${hrs} jam ${mins} menit`;
-  if (hrs > 0) return `${hrs} jam`;
-  return `${mins} menit`;
+  return formatDurationFromSeconds(Math.max(0, Math.round((minutes || 0) * 60)));
 }
 
 export function formatHoursDecimal(minutes: number): string {
-  const hrs = (Math.max(0, minutes || 0) / 60).toFixed(2);
-  return `${hrs} jam`;
+  const hrs = (Math.max(0, minutes || 0) / 60);
+  return formatHoursCompact(hrs);
 }
 
 export const DEFAULT_OVERTIME_UMP_JAKARTA = 5729876;
 export const DEFAULT_OVERTIME_PAY_PERCENT = 70;
+export const OVERTIME_DIVISOR_HOURS = 173;
+
+export function computeOvertimeHourlyRate(
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
+): number {
+  const ump =
+    Number.isFinite(umpJakarta) && umpJakarta > 0
+      ? umpJakarta
+      : DEFAULT_OVERTIME_UMP_JAKARTA;
+  return ump / OVERTIME_DIVISOR_HOURS;
+}
 
 export function computeOvertimePay(
   durationHours: number,
-  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
-  payPercent = DEFAULT_OVERTIME_PAY_PERCENT
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
 ): number {
   const hrs = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
-  const ump = Number.isFinite(umpJakarta) && umpJakarta > 0 ? umpJakarta : DEFAULT_OVERTIME_UMP_JAKARTA;
-  const pct = Number.isFinite(payPercent) && payPercent >= 0 ? payPercent : DEFAULT_OVERTIME_PAY_PERCENT;
-  return Math.round(hrs * ump * (pct / 100));
+  return Math.round(computeOvertimeHourlyRate(umpJakarta) * hrs);
 }
 
 export function approvalLabelId(status: ApprovalStatus): string {
@@ -241,7 +297,8 @@ export function exportClaimsToCsv(
 export function exportOvertimesToCsv(
   overtimes: OvertimeRecord[],
   hrName: string,
-  users: WhitelistUser[] = []
+  users: WhitelistUser[] = [],
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
 ): void {
   const userMap = new Map<string, WhitelistUser>();
   users.forEach((u) => userMap.set(u.email.toLowerCase(), u));
@@ -279,9 +336,11 @@ export function exportOvertimesToCsv(
         ? o.requestedDurationHours
         : o.durationHours;
     const totalPay =
-      typeof o.totalBayaran === 'number' && Number.isFinite(o.totalBayaran)
+      o.overallStatus === 'Disetujui' &&
+      typeof o.totalBayaran === 'number' &&
+      Number.isFinite(o.totalBayaran)
         ? o.totalBayaran
-        : computeOvertimePay(o.durationHours);
+        : computeOvertimePay(o.durationHours, umpJakarta);
     return [
       o.id,
       o.createdAt,
@@ -294,8 +353,8 @@ export function exportOvertimesToCsv(
       o.startTime,
       o.endTime,
       o.durationMinutes,
-      requestedHours.toFixed(2),
-      o.durationHours.toFixed(2),
+      Number(requestedHours.toFixed(4)),
+      Number(o.durationHours.toFixed(4)),
       totalPay,
       o.reason,
       o.supervisorEmail,

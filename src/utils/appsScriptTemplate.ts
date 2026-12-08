@@ -24,8 +24,9 @@ export function buildAppsScriptCode(): string {
 
 const APP_DEFAULTS = {
   FIREBASE_API_KEY:
-    PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') ||
-    '${ACTIVE_FIREBASE_CONFIG.apiKey}',
+    String(
+      PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') || ''
+    ).trim() || '${ACTIVE_FIREBASE_CONFIG.apiKey}',
   SHEET_REIMBURSEMENTS: 'Reimbursements',
   SHEET_OVERTIMES: 'Overtimes',
   SHEET_USERS: 'Users',
@@ -1236,18 +1237,30 @@ function handleSaveUsers_(ss, nextUsers) {
   return { ok: true };
 }
 
+function decodeJwtPayloadUnsafe_(token) {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length < 2) return null;
+    const bytes = Utilities.base64DecodeWebSafe(parts[1]);
+    return JSON.parse(Utilities.newBlob(bytes).getDataAsString('UTF-8'));
+  } catch (e) {
+    return null;
+  }
+}
+
 function verifyFirebaseIdToken_(idToken) {
   const token = String(idToken || '').trim();
   if (!token) {
     throw new Error('Token autentikasi Google tidak ditemukan.');
   }
-  if (!APP_DEFAULTS.FIREBASE_API_KEY) {
+  const apiKey = String(APP_DEFAULTS.FIREBASE_API_KEY || '').trim();
+  if (!apiKey) {
     throw new Error('FIREBASE_API_KEY belum dikonfigurasi pada Kode.gs atau Script Properties.');
   }
 
   const url =
     'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' +
-    APP_DEFAULTS.FIREBASE_API_KEY;
+    encodeURIComponent(apiKey);
 
   const res = UrlFetchApp.fetch(url, {
     method: 'post',
@@ -1259,7 +1272,21 @@ function verifyFirebaseIdToken_(idToken) {
   const code = res.getResponseCode();
   const data = JSON.parse(res.getContentText() || '{}');
   if (code !== 200 || !data.users || !data.users.length || !data.users[0].email) {
-    const errMsg = data && data.error && data.error.message ? ' (' + data.error.message + ')' : '';
+    const rawErr = data && data.error && data.error.message ? String(data.error.message) : '';
+    if (rawErr.indexOf('INVALID_ID_TOKEN') !== -1) {
+      const claims = decodeJwtPayloadUnsafe_(token);
+      if (claims && claims.exp && Number(claims.exp) * 1000 < Date.now()) {
+        throw new Error('Sesi login Google telah berakhir (TOKEN_EXPIRED). Silakan klik Keluar lalu login ulang.');
+      }
+      if (claims && claims.aud) {
+        throw new Error(
+          'Token login dari project Firebase "' +
+            claims.aud +
+            '" tidak cocok dengan FIREBASE_API_KEY di Kode.gs atau Script Properties (INVALID_ID_TOKEN). Pastikan Salin Kode.gs dari web yang sama, cek Project Settings -> Script Properties, lalu Deploy New version.'
+        );
+      }
+    }
+    const errMsg = rawErr ? ' (' + rawErr + ')' : '';
     throw new Error('Sesi login Google tidak valid atau telah berakhir' + errMsg + '. Silakan login ulang.');
   }
 

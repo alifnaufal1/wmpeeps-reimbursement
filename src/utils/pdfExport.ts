@@ -11,10 +11,13 @@ import {
 } from '../types/reimbursement';
 import {
   approvalLabelId,
+  computeOvertimePay,
   formatDateId,
   formatDateTimeId,
   formatDurationId,
+  formatHoursCompact,
   formatHoursDecimal,
+  formatOvertimeDuration,
   formatRupiah,
 } from './formatters';
 
@@ -31,6 +34,7 @@ interface DownloadOvertimePdfOptions {
   employeeProfile?: WhitelistUser | null;
   supervisorName?: string;
   hrName: string;
+  overtimeUmpJakarta?: number;
   scriptUrl?: string;
 }
 
@@ -443,6 +447,7 @@ export async function downloadOvertimePdf({
   employeeProfile,
   supervisorName,
   hrName,
+  overtimeUmpJakarta,
   scriptUrl,
 }: DownloadOvertimePdfOptions): Promise<void> {
   const doc = new jsPDF({
@@ -551,7 +556,7 @@ export async function downloadOvertimePdf({
 
   const hasAdjustedHours =
     typeof overtime.requestedDurationHours === 'number' &&
-    Math.abs(overtime.requestedDurationHours - overtime.durationHours) >= 0.01;
+    Math.abs(overtime.requestedDurationHours - overtime.durationHours) >= 0.0005;
 
   const rightRows: Array<[string, string]> = [
     ['ID Overtime', overtime.id],
@@ -561,19 +566,19 @@ export async function downloadOvertimePdf({
       ? [
           [
             'Durasi Diajukan',
-            `${(overtime.requestedDurationHours ?? overtime.durationHours).toFixed(2)} jam`,
+            `${formatOvertimeDuration(overtime.requestedDurationHours ?? overtime.durationHours)} (${formatHoursCompact(overtime.requestedDurationHours ?? overtime.durationHours)})`,
           ] as [string, string],
         ]
       : []),
     [
       hasAdjustedHours ? 'Durasi Disetujui' : 'Durasi',
-      formatDurationId(overtime.durationMinutes),
+      `${formatOvertimeDuration(overtime.durationHours, overtime.durationMinutes)} (${formatHoursCompact(overtime.durationHours)})`,
     ],
     [
       'Total Bayaran',
-      typeof overtime.totalBayaran === 'number'
+      overtime.overallStatus === 'Disetujui' && typeof overtime.totalBayaran === 'number'
         ? formatRupiah(overtime.totalBayaran)
-        : '-',
+        : formatRupiah(computeOvertimePay(overtime.durationHours, overtimeUmpJakarta)),
     ],
     ['Atasan Langsung', supervisorName || overtime.supervisorEmail || '-'],
   ];
