@@ -189,20 +189,11 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     matchesSupervisor &&
     overtime.statusSupervisor === 'PENDING';
 
-  const canActAsHr =
-    !isFinalized &&
-    isHrOvertime &&
-    overtime.statusHr === 'PENDING' &&
-    (!hasSup || overtime.statusSupervisor === 'PENDING');
-
   const activeActorType: 'supervisor' | 'hr' | null = canActAsSupervisor
     ? 'supervisor'
-    : canActAsHr
-    ? 'hr'
     : null;
 
-  const activeActorLabel =
-    activeActorType === 'supervisor' ? 'Atasan Langsung' : `HR (${hrName})`;
+  const activeActorLabel = 'Atasan Langsung';
 
   const canDownloadPdf =
     isHrOvertime ||
@@ -471,56 +462,32 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                 </p>
               </div>
 
-              {/* 2-Stage Approval Status */}
+              {/* Supervisor Approval Status */}
               <div className="space-y-3 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
                   Status Persetujuan
                 </p>
 
-                <div className="space-y-2.5">
-                  <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#033367] min-w-0 truncate">
-                        1. Atasan ({supervisorName || overtime.supervisorEmail || 'Tidak ditetapkan'})
-                      </span>
-                      <AdminApprovalCell
-                        status={overtime.statusSupervisor}
-                        adminLabel="Atasan Langsung"
-                      />
-                    </div>
-                    {overtime.supervisorNote && (
-                      <p className="text-xs text-slate-600">
-                        Catatan: {overtime.supervisorNote}
-                      </p>
-                    )}
-                    {overtime.supervisorActedAt && (
-                      <p className="text-[11px] text-slate-400 tabular-nums">
-                        {formatDateTimeId(overtime.supervisorActedAt)}
-                      </p>
-                    )}
+                <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#033367] min-w-0 truncate">
+                      Atasan ({supervisorName || overtime.supervisorEmail || 'Tidak ditetapkan'})
+                    </span>
+                    <AdminApprovalCell
+                      status={overtime.statusSupervisor}
+                      adminLabel="Atasan Langsung"
+                    />
                   </div>
-
-                  <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#033367] min-w-0 truncate">
-                        2. HR ({hrName})
-                      </span>
-                      <AdminApprovalCell
-                        status={overtime.statusHr}
-                        adminLabel={hrName}
-                      />
-                    </div>
-                    {overtime.hrNote && (
-                      <p className="text-xs text-slate-600">
-                        Catatan: {overtime.hrNote}
-                      </p>
-                    )}
-                    {overtime.hrActedAt && (
-                      <p className="text-[11px] text-slate-400 tabular-nums">
-                        {formatDateTimeId(overtime.hrActedAt)}
-                      </p>
-                    )}
-                  </div>
+                  {overtime.supervisorNote && (
+                    <p className="text-xs text-slate-600">
+                      Catatan: {overtime.supervisorNote}
+                    </p>
+                  )}
+                  {overtime.supervisorActedAt && (
+                    <p className="text-[11px] text-slate-400 tabular-nums">
+                      {formatDateTimeId(overtime.supervisorActedAt)}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -799,14 +766,8 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         }
         description={
           pendingDecision === 'APPROVED'
-            ? activeActorType === 'supervisor'
-              ? 'Anda akan menyetujui overtime ini sebagai Atasan Langsung. Status akhir pengajuan menjadi Disetujui.'
-              : hasSup
-              ? `Anda akan menyetujui overtime ini lebih awal sebagai HR. Keputusan akhir tetap menunggu Atasan Langsung (${supervisorName || effectiveSupEmail}).`
-              : 'Anda akan menyetujui overtime ini sebagai HR. Status akhir pengajuan menjadi Disetujui.'
-            : activeActorType === 'hr' && hasSup
-            ? `Anda akan mencatat penolakan HR terlebih dahulu. Keputusan akhir tetap berada di Atasan Langsung (${supervisorName || effectiveSupEmail}).`
-            : `Anda akan menolak pengajuan overtime ini sebagai ${activeActorLabel}. Pengajuan yang ditolak bersifat final dan tercatat di riwayat karyawan.`
+            ? 'Anda akan menyetujui overtime ini sebagai Atasan Langsung. Status akhir pengajuan menjadi Disetujui.'
+            : 'Anda akan menolak pengajuan overtime ini sebagai Atasan Langsung. Pengajuan yang ditolak bersifat final dan tercatat di riwayat karyawan.'
         }
         details={[
           { label: 'ID Overtime', value: overtime.id },

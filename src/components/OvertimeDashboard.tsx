@@ -83,7 +83,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
   const [viewMode, setViewMode] = useState<'list' | 'recap'>('list');
   const [filter, setFilter] = useState<OvertimeFilter>(
-    mode === 'supervisor' || mode === 'hr' ? 'NEEDS_MY_ACTION' : 'ALL'
+    mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL'
   );
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [employeeFilter, setEmployeeFilter] = useState<string>('ALL');
@@ -93,9 +93,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
 
   useEffect(() => {
-    setFilter(
-      mode === 'supervisor' || mode === 'hr' ? 'NEEDS_MY_ACTION' : 'ALL'
-    );
+    setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
     setViewMode('list');
     setEmployeeFilter('ALL');
   }, [mode]);
@@ -127,12 +125,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         hasSup &&
         supEmail === normalizedCurrent &&
         o.statusSupervisor === 'PENDING'
-      );
-    }
-    if (mode === 'hr') {
-      return (
-        o.statusHr === 'PENDING' &&
-        (!hasSup || o.statusSupervisor === 'PENDING')
       );
     }
     return false;
@@ -355,7 +347,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   };
 
   const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> = [
-    ...(mode === 'supervisor' || mode === 'hr'
+    ...(mode === 'supervisor'
       ? [
           {
             value: 'NEEDS_MY_ACTION' as OvertimeFilter,
@@ -365,14 +357,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       : []),
     { value: 'ALL', label: 'Semua' },
     {
-      value: 'Menunggu HR',
-      label: 'Menunggu HR',
-      title: `Pengajuan tanpa atasan langsung, ditinjau oleh ${hrName}`,
-    },
-    {
       value: 'Menunggu Atasan',
       label: 'Menunggu Atasan',
-      title: `Sudah ditinjau ${hrName}, menunggu keputusan final Atasan Langsung`,
+      title: 'Menunggu keputusan Atasan Langsung',
     },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'REJECTED_ANY', label: 'Ditolak' },
@@ -391,11 +378,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {mode === 'employee' ? (
           <>
-            <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+            <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
               <p className="text-xs font-medium text-slate-500">
                 Total Pengajuan Saya
               </p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-[#0a172e] tabular-nums">
+              <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#0a172e] tabular-nums">
                 {metrics.totalCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
@@ -405,55 +392,77 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+            <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
               <p className="text-xs font-medium text-slate-500">
                 Menunggu Persetujuan
               </p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-[#ef8423] tabular-nums">
+              <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#ef8423] tabular-nums">
                 {metrics.waitingAnyCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Sedang dalam proses tinjauan
+                Menunggu keputusan Atasan
               </p>
             </div>
           </>
-        ) : (
+        ) : mode === 'supervisor' ? (
           <>
             <div
-              className={`rounded-lg border px-5 py-4 ${
+              className={`rounded-lg border px-4 sm:px-5 py-3.5 sm:py-4 ${
                 metrics.myQueueCount > 0
                   ? 'border-[#ef8423]/45 bg-[#fde7c2]/55'
                   : 'border-slate-200 bg-white'
               }`}
             >
               <p className="text-xs font-medium text-[#272422]">
-                {mode === 'supervisor'
-                  ? 'Antrean Atasan (Anda)'
-                  : `Antrean HR (${hrName})`}
+                Antrean Atasan (Anda)
               </p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-[#ef8423] tabular-nums">
+              <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#ef8423] tabular-nums">
                 {metrics.myQueueCount}
               </p>
               <p className="mt-1 text-xs text-slate-600">
-                {mode === 'hr'
-                  ? 'Menunggu tinjauan HR'
-                  : 'Menunggu keputusan Anda'}
+                Menunggu keputusan Anda
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+            <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
               <p className="text-xs font-medium text-slate-500">
-                {mode === 'hr'
-                  ? 'Menunggu Keputusan Atasan'
-                  : 'Sudah Disetujui HR'}
+                Total Pengajuan Tim
               </p>
-              <p className="mt-1.5 font-mono text-2xl font-bold text-[#033367] tabular-nums">
-                {metrics.waitingNextCount}
+              <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#033367] tabular-nums">
+                {metrics.totalCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {mode === 'hr'
-                  ? 'Sudah ditinjau HR, menunggu atasan'
-                  : 'Menunggu keputusan final Anda'}
+                {monthFilter === 'ALL'
+                  ? 'Semua pengajuan tim'
+                  : formatMonthLabelId(monthFilter)}
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
+              <p className="text-xs font-medium text-slate-500">
+                Total Pengajuan Overtime
+              </p>
+              <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#0a172e] tabular-nums">
+                {metrics.totalCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {monthFilter === 'ALL'
+                  ? 'Semua periode karyawan'
+                  : formatMonthLabelId(monthFilter)}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
+              <p className="text-xs font-medium text-slate-500">
+                Menunggu Atasan
+              </p>
+              <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#033367] tabular-nums">
+                {metrics.waitingAnyCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Menunggu keputusan Atasan Langsung
               </p>
             </div>
           </>
@@ -472,9 +481,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           </p>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white px-5 py-4">
+        <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
           <p className="text-xs font-medium text-slate-500">Ditolak</p>
-          <p className="mt-1.5 font-mono text-2xl font-bold text-[#DC2626] tabular-nums">
+          <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#DC2626] tabular-nums">
             {metrics.rejectedCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -837,21 +846,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span>
-                          Atasan:{' '}
+                          Status Atasan:{' '}
                           <strong className="text-[#0a172e]">
                             {overtime.statusSupervisor === 'APPROVED'
-                              ? 'ACC'
+                              ? 'Disetujui'
                               : overtime.statusSupervisor === 'REJECTED'
-                              ? 'Ditolak'
-                              : 'Menunggu'}
-                          </strong>
-                        </span>
-                        <span>
-                          HR:{' '}
-                          <strong className="text-[#0a172e]">
-                            {overtime.statusHr === 'APPROVED'
-                              ? 'ACC'
-                              : overtime.statusHr === 'REJECTED'
                               ? 'Ditolak'
                               : 'Menunggu'}
                           </strong>
@@ -913,7 +912,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       Detail Overtime
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Atasan</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Status HR</th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
                   </tr>
@@ -936,9 +934,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <div className="h-3.5 w-44 animate-pulse rounded bg-slate-100" />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
                       </td>
                       <td className="px-4 py-3">
                         <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
@@ -1051,13 +1046,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                               overtime.supervisorEmail ||
                               'Atasan'
                             }
-                          />
-                        </td>
-
-                        <td className="px-4 py-3 align-top">
-                          <AdminApprovalCell
-                            status={overtime.statusHr}
-                            adminLabel={hrName}
                           />
                         </td>
 

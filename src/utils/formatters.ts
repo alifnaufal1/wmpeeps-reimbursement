@@ -62,18 +62,14 @@ export function computeOvertimeOverallStatus(
   statusHr: ApprovalStatus,
   supervisorEmail = ''
 ): OvertimeOverallStatus {
+  if (statusSupervisor === 'REJECTED') return 'Ditolak Atasan';
+  if (statusSupervisor === 'APPROVED') return 'Disetujui';
   const hasSup = Boolean(supervisorEmail.trim());
   if (!hasSup) {
     if (statusHr === 'REJECTED') return 'Ditolak HR';
     if (statusHr === 'APPROVED') return 'Disetujui';
-    return 'Menunggu HR';
   }
-  if (statusSupervisor === 'REJECTED') return 'Ditolak Atasan';
-  if (statusSupervisor === 'APPROVED') return 'Disetujui';
-  if (statusHr === 'APPROVED' || statusHr === 'REJECTED') {
-    return 'Menunggu Atasan';
-  }
-  return 'Menunggu';
+  return 'Menunggu Atasan';
 }
 
 export function calculateOvertimeDuration(
@@ -178,6 +174,7 @@ export function formatHoursDecimal(minutes: number): string {
   return formatHoursCompact(hrs);
 }
 
+export const MAX_REIMBURSEMENT_AMOUNT = 1_000_000;
 export const DEFAULT_OVERTIME_UMP_JAKARTA = 5729876;
 export const DEFAULT_OVERTIME_PAY_PERCENT = 70;
 export const OVERTIME_DIVISOR_HOURS = 173;
@@ -322,8 +319,6 @@ export function exportOvertimesToCsv(
     'Email Atasan',
     'Status Atasan',
     'Catatan Atasan',
-    `Status HR (${hrName})`,
-    'Catatan HR',
     'Status Akhir',
     'Link Bukti Drive',
   ];
@@ -360,8 +355,6 @@ export function exportOvertimesToCsv(
       o.supervisorEmail,
       o.statusSupervisor,
       o.supervisorNote,
-      o.statusHr,
-      o.hrNote,
       o.overallStatus,
       o.evidenceUrl,
     ]

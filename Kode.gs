@@ -532,6 +532,7 @@ function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
   const bankAccountNumber = String(payload.bankAccountNumber || '').trim();
 
   if (amount <= 0) throw new Error('Nominal harus lebih besar dari Rp 0.');
+  if (amount > 1000000) throw new Error('Nominal reimbursement maksimal Rp 1.000.000 per pengajuan.');
   if (!reason) throw new Error('Alasan reimbursement wajib diisi.');
   if (!bankName) throw new Error('Nama bank wajib diisi.');
   if (!bankAccountNumber) throw new Error('Nomor rekening wajib diisi.');
@@ -633,6 +634,10 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
     receiptMime = uploaded.mimeType;
   }
 
+  const amount = Number(payload.amount) || 0;
+  if (amount <= 0) throw new Error('Nominal harus lebih besar dari Rp 0.');
+  if (amount > 1000000) throw new Error('Nominal reimbursement maksimal Rp 1.000.000 per pengajuan.');
+
   const bankName = String(payload.bankName || existing[COL.BANK_NAME - 1] || '').trim();
   const bankAccountNumber = String(payload.bankAccountNumber || existing[COL.BANK_ACCOUNT_NUMBER - 1] || '').trim();
   if (!bankName) throw new Error('Nama bank wajib diisi.');
@@ -650,7 +655,7 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
     existing[COL.EMPLOYEE_NAME - 1],
     String(payload.expenseDate || ''),
     String(payload.category || 'Operation Bisnis'),
-    Number(payload.amount) || 0,
+    amount,
     String(payload.reason || '').trim(),
     receiptFileId,
     receiptUrl,
@@ -784,20 +789,24 @@ function computeOvertimeDurationServer_(startTime, endTime) {
   };
 }
 
+function formatOvertimeHmsServer_(durationHours) {
+  const totalSeconds = Math.max(0, Math.round((Number(durationHours) || 0) * 3600));
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  const parts = [];
+  if (h > 0) parts.push(h + ' jam');
+  if (m > 0) parts.push(m + ' menit');
+  if (s > 0 || parts.length === 0) parts.push(s + ' detik');
+  return parts.join(' ');
+}
+
 function computeOvertimePayServer_(durationHours, cfg) {
   const ump =
     Number((cfg && cfg.overtime_ump_jakarta) || APP_DEFAULTS.OVERTIME_UMP_JAKARTA) ||
     5729876;
-  const hasCustomPct =
-    cfg &&
-    cfg.overtime_pay_percent !== undefined &&
-    cfg.overtime_pay_percent !== '' &&
-    !isNaN(Number(cfg.overtime_pay_percent));
-  const pct = hasCustomPct
-    ? Math.max(0, Number(cfg.overtime_pay_percent))
-    : APP_DEFAULTS.OVERTIME_PAY_PERCENT;
   const hrs = Number(durationHours) || 0;
-  return Math.round(hrs * ump * (pct / 100));
+  return Math.round((ump / 173) * hrs);
 }
 
 function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
@@ -837,11 +846,16 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     .trim();
 
   const hasSupervisor = Boolean(supervisorEmail && supervisorEmail !== authUser.email);
-  const effectiveSupEmail = hasSupervisor ? supervisorEmail : '';
-  const initialStatusSup = hasSupervisor ? 'PENDING' : 'APPROVED';
-  const initialSupNote = hasSupervisor ? '' : 'Tidak ada atasan langsung ditetapkan';
+  if (!hasSupervisor) {
+    throw new Error(
+      'Atasan langsung Anda belum ditetapkan. Hubungi Admin untuk mengatur Atasan Langsung di tab Users sebelum mengajukan overtime.'
+    );
+  }
+  const effectiveSupEmail = supervisorEmail;
+  const initialStatusSup = 'PENDING';
+  const initialSupNote = '';
   const nowIso = new Date().toISOString();
-  const initialSupActedAt = hasSupervisor ? '' : nowIso;
+  const initialSupActedAt = '';
   const initialOverall = computeOvertimeOverallStatus_(
     initialStatusSup,
     'PENDING',
@@ -853,9 +867,9 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
   const targetRow = Math.max(sheet.getLastRow() + 1, 2);
   sheet.getRange(targetRow, OVT_COL.OVERTIME_DATE).setNumberFormat('@');
   sheet.getRange(targetRow, OVT_COL.START_TIME, 1, 2).setNumberFormat('@');
-  sheet.getRange(targetRow, OVT_COL.DURATION_HOURS).setNumberFormat('0.00');
+  sheet.getRange(targetRow, OVT_COL.DURATION_HOURS).setNumberFormat('0.00####');
   sheet.getRange(targetRow, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
-  sheet.getRange(targetRow, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00');
+  sheet.getRange(targetRow, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00####');
   sheet.getRange(targetRow, 1, 1, 25).setValues([[
     overtimeId,
     nowIso,
@@ -884,20 +898,16 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     dur.hours,
   ]]);
 
-  const hrEmail = String(cfg.hr_overtime_email || cfg.admin_1_email || '').trim();
-  const notifyRecipient = hasSupervisor ? supervisorEmail : hrEmail;
-  if (notifyRecipient && notifyRecipient.indexOf('@') !== -1) {
+  if (supervisorEmail && supervisorEmail.indexOf('@') !== -1) {
     try {
       MailApp.sendEmail(
-        notifyRecipient,
+        supervisorEmail,
         '[People Space] Pengajuan Overtime ' + overtimeId + ' — ' + employeeName,
-        'Terdapat pengajuan overtime baru yang menunggu persetujuan Anda (' +
-          (hasSupervisor ? 'Atasan Langsung' : 'HR') +
-          '):\n\n' +
+        'Terdapat pengajuan overtime baru yang menunggu persetujuan Anda (Atasan Langsung):\n\n' +
           '- ID Overtime: ' + overtimeId + '\n' +
           '- Karyawan: ' + employeeName + ' (' + authUser.email + ')\n' +
           '- Tanggal: ' + overtimeDate + '\n' +
-          '- Jam: ' + startTime + ' - ' + endTime + ' (' + dur.hours.toFixed(2) + ' jam)\n' +
+          '- Jam: ' + startTime + ' - ' + endTime + ' (' + formatOvertimeHmsServer_(dur.hours) + ')\n' +
           '- Alasan: ' + reason + '\n' +
           '- Link Bukti: ' + uploaded.webViewLink
       );
@@ -915,8 +925,8 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   const decision = String(payload.decision || '').trim().toUpperCase();
   const note = String(payload.note || '').trim();
 
-  if (actorType !== 'supervisor' && actorType !== 'hr') {
-    throw new Error('Jenis approver tidak valid.');
+  if (actorType !== 'supervisor') {
+    throw new Error('Persetujuan overtime hanya dilakukan oleh Atasan Langsung.');
   }
   if (decision !== 'APPROVED' && decision !== 'REJECTED') {
     throw new Error('Keputusan harus APPROVED atau REJECTED.');
@@ -955,9 +965,9 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
     if (!isFinite(parsedHours) || parsedHours <= 0 || parsedHours > 24) {
       throw new Error('Jumlah jam yang disetujui harus lebih dari 0 dan maksimal 24 jam.');
     }
-    finalDurationHours = Math.round(parsedHours * 100) / 100;
-    finalDurationMinutes = Math.round(finalDurationHours * 60);
-    hasAdjustedHours = true;
+    finalDurationHours = Math.round(parsedHours * 1000000) / 1000000;
+    finalDurationMinutes = Math.round(finalDurationHours * 60 * 100) / 100;
+    hasAdjustedHours = Math.abs(finalDurationHours - existingDurationHours) >= (1 / 7200);
   }
 
   const empProfile = users.find(function (u) {
@@ -968,15 +978,12 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
     .trim();
 
   let statusSup = String(row[OVT_COL.STATUS_SUPERVISOR - 1] || 'PENDING').toUpperCase().trim();
-  let statusHr = String(row[OVT_COL.STATUS_HR - 1] || 'PENDING').toUpperCase().trim();
+  const statusHr = String(row[OVT_COL.STATUS_HR - 1] || 'PENDING').toUpperCase().trim();
 
   const rawSupEmail = rowSupEmail || currentSupEmail;
   const effectiveSupEmail =
     rawSupEmail && rawSupEmail !== empEmail ? rawSupEmail : '';
-  const hasSup = Boolean(effectiveSupEmail);
-  const isAlreadyFinal = hasSup
-    ? statusSup === 'APPROVED' || statusSup === 'REJECTED'
-    : statusHr === 'APPROVED' || statusHr === 'REJECTED';
+  const isAlreadyFinal = statusSup === 'APPROVED' || statusSup === 'REJECTED';
 
   if (isAlreadyFinal) {
     throw new Error('Pengajuan overtime ini sudah berstatus final.');
@@ -984,40 +991,29 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
 
   const nowIso = new Date().toISOString();
 
-  if (actorType === 'supervisor') {
-    const isAllowedSup =
-      (rowSupEmail && rowSupEmail === authUser.email) ||
-      (currentSupEmail && currentSupEmail === authUser.email);
-    if (!isAllowedSup) {
-      throw new Error('Anda bukan atasan langsung yang ditunjuk untuk pengajuan overtime ini.');
-    }
-    if (statusSup !== 'PENDING') {
-      throw new Error('Tahap persetujuan atasan sudah selesai diputuskan.');
-    }
-    statusSup = decision;
-    sheet.getRange(rowNum, OVT_COL.STATUS_SUPERVISOR, 1, 3).setValues([[decision, note, nowIso]]);
-  } else {
-    if (!isUserHrOvertime_(authUser.email, cfg, resolvedRole)) {
-      throw new Error('Hanya HR Overtime atau Admin 1 yang dapat memutus tahap HR.');
-    }
-    if (statusHr !== 'PENDING') {
-      throw new Error('Tahap persetujuan HR sudah selesai diputuskan.');
-    }
-    if (hasSup && statusSup !== 'PENDING') {
-      throw new Error('Pengajuan overtime ini sudah diputuskan oleh Atasan Langsung.');
-    }
-    statusHr = decision;
-    sheet.getRange(rowNum, OVT_COL.STATUS_HR, 1, 3).setValues([[decision, note, nowIso]]);
+  const isAllowedSup =
+    (rowSupEmail && rowSupEmail === authUser.email) ||
+    (currentSupEmail && currentSupEmail === authUser.email);
+  if (!isAllowedSup) {
+    throw new Error('Anda bukan atasan langsung yang ditunjuk untuk pengajuan overtime ini.');
   }
+  if (statusSup !== 'PENDING') {
+    throw new Error('Tahap persetujuan atasan sudah selesai diputuskan.');
+  }
+  statusSup = decision;
+  sheet.getRange(rowNum, OVT_COL.STATUS_SUPERVISOR, 1, 3).setValues([[decision, note, nowIso]]);
 
   if (hasAdjustedHours) {
     if (existingReqRaw === '' || existingReqRaw === undefined || existingReqRaw === null) {
-      sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00');
+      sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00####');
       sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setValue(existingReqHours);
     }
     sheet.getRange(rowNum, OVT_COL.DURATION_MINUTES).setValue(finalDurationMinutes);
-    sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setNumberFormat('0.00');
+    sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setNumberFormat('0.00####');
     sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setValue(finalDurationHours);
+  }
+
+  if (decision === 'APPROVED') {
     const updatedPay = computeOvertimePayServer_(finalDurationHours, cfg || {});
     sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
     sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setValue(updatedPay);
@@ -1032,37 +1028,9 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   sheet.getRange(rowNum, OVT_COL.OVERALL_STATUS).setValue(overall);
 
   const hoursSummaryText =
-    Math.abs(existingReqHours - finalDurationHours) >= 0.01
-      ? finalDurationHours.toFixed(2) + ' jam (diajukan: ' + existingReqHours.toFixed(2) + ' jam)'
-      : finalDurationHours.toFixed(2) + ' jam';
-
-  if (
-    actorType === 'hr' &&
-    hasSup &&
-    statusSup === 'PENDING' &&
-    effectiveSupEmail.indexOf('@') !== -1
-  ) {
-    try {
-      const hrActionText = decision === 'APPROVED' ? 'menyetujui' : 'menolak';
-      MailApp.sendEmail(
-        effectiveSupEmail,
-        '[People Space] Overtime ' + overtimeId + ' Menunggu Persetujuan Atasan',
-        'HR telah ' +
-          hrActionText +
-          ' pengajuan overtime ' +
-          overtimeId +
-          ' (' +
-          empName +
-          ', ' +
-          hoursSummaryText +
-          ').\n' +
-          (note ? 'Catatan HR: ' + note + '\n' : '') +
-          '\nPengajuan masih menunggu keputusan final Anda sebagai Atasan Langsung.'
-      );
-    } catch (mailErr) {
-      Logger.log('Overtime Supervisor notify skipped: ' + mailErr);
-    }
-  }
+    Math.abs(existingReqHours - finalDurationHours) >= (1 / 7200)
+      ? formatOvertimeHmsServer_(finalDurationHours) + ' (diajukan: ' + formatOvertimeHmsServer_(existingReqHours) + ')'
+      : formatOvertimeHmsServer_(finalDurationHours);
 
   if (empEmail && (overall === 'Disetujui' || overall === 'Ditolak Atasan' || overall === 'Ditolak HR')) {
     try {
@@ -1558,16 +1526,24 @@ function readOvertimes_(ss, cfg) {
       rawReqHours !== '' && rawReqHours !== undefined && rawReqHours !== null && !isNaN(Number(rawReqHours))
         ? Number(rawReqHours)
         : durationHours;
-    const rawPayCell = r[OVT_COL.TOTAL_BAYARAN - 1];
-    const totalBayaran =
-      rawPayCell !== '' && rawPayCell !== undefined && rawPayCell !== null && !isNaN(Number(rawPayCell))
-        ? Number(rawPayCell)
-        : computeOvertimePayServer_(durationHours, cfg || {});
-
     const empEmailRow = String(r[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
     const rawSupEmailRow = String(r[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
     const effectiveSupEmailRow =
       rawSupEmailRow && rawSupEmailRow !== empEmailRow ? rawSupEmailRow : '';
+    const overallStatus = computeOvertimeOverallStatus_(
+      normSup,
+      normHr,
+      effectiveSupEmailRow
+    );
+    const rawPayCell = r[OVT_COL.TOTAL_BAYARAN - 1];
+    const totalBayaran =
+      overallStatus === 'Disetujui' &&
+      rawPayCell !== '' &&
+      rawPayCell !== undefined &&
+      rawPayCell !== null &&
+      !isNaN(Number(rawPayCell))
+        ? Number(rawPayCell)
+        : computeOvertimePayServer_(durationHours, cfg || {});
 
     list.push({
       rowIndex: idx + 2,
@@ -1599,11 +1575,7 @@ function readOvertimes_(ss, cfg) {
       statusHr: normHr,
       hrNote: String(r[OVT_COL.HR_NOTE - 1] || ''),
       hrActedAt: formatCellDate_(r[OVT_COL.HR_ACTED_AT - 1]),
-      overallStatus: computeOvertimeOverallStatus_(
-        normSup,
-        normHr,
-        effectiveSupEmailRow
-      ),
+      overallStatus: overallStatus,
       totalBayaran: totalBayaran,
     });
   });
@@ -1663,15 +1635,13 @@ function computeOverallStatus_(s1, s2) {
 
 function computeOvertimeOverallStatus_(sSup, sHr, supEmail) {
   const hasSup = Boolean(String(supEmail || '').trim());
+  if (sSup === 'REJECTED') return 'Ditolak Atasan';
+  if (sSup === 'APPROVED') return 'Disetujui';
   if (!hasSup) {
     if (sHr === 'REJECTED') return 'Ditolak HR';
     if (sHr === 'APPROVED') return 'Disetujui';
-    return 'Menunggu HR';
   }
-  if (sSup === 'REJECTED') return 'Ditolak Atasan';
-  if (sSup === 'APPROVED') return 'Disetujui';
-  if (sHr === 'APPROVED' || sHr === 'REJECTED') return 'Menunggu Atasan';
-  return 'Menunggu';
+  return 'Menunggu Atasan';
 }
 
 function generateClaimId_() {

@@ -476,37 +476,6 @@ function MainApp() {
     [supervisorOvertimes]
   );
 
-  const hrOvertimePendingCount = useMemo(() => {
-    const usersByEmail = new Map<string, WhitelistUser>();
-    (bundle?.users || []).forEach((u) =>
-      usersByEmail.set(u.email.toLowerCase(), u)
-    );
-    return (bundle?.overtimes || []).filter((o) => {
-      if (
-        o.overallStatus === 'Disetujui' ||
-        o.overallStatus === 'Ditolak Atasan' ||
-        o.overallStatus === 'Ditolak HR'
-      ) {
-        return false;
-      }
-      const profile = usersByEmail.get(o.employeeEmail.toLowerCase());
-      const supEmail = (
-        o.supervisorEmail ||
-        profile?.supervisorEmail ||
-        ''
-      )
-        .toLowerCase()
-        .trim();
-      const hasSup = Boolean(
-        supEmail && supEmail !== o.employeeEmail.toLowerCase().trim()
-      );
-      return (
-        o.statusHr === 'PENDING' &&
-        (!hasSup || o.statusSupervisor === 'PENDING')
-      );
-    }).length;
-  }, [bundle?.overtimes, bundle?.users]);
-
   if (needsAuth || !user) {
     return (
       <LoginView
@@ -601,6 +570,10 @@ function MainApp() {
       ? 'Pengaturan & Whitelist'
       : 'Riwayat Reimbursement Saya';
 
+  const showMobileBottomCta =
+    canViewPersonalTabs &&
+    (activeTab === 'employee_history' || activeTab === 'employee_overtime');
+
   const mobileNavOptions: Array<SegmentedTabOption<ActiveTab>> = [
     ...(canViewPersonalTabs
       ? [
@@ -632,10 +605,7 @@ function MainApp() {
       ? [
           {
             value: 'hr_overtime' as ActiveTab,
-            label:
-              hrOvertimePendingCount > 0
-                ? `Daftar Overtime (${hrOvertimePendingCount})`
-                : 'Daftar Overtime (HR)',
+            label: 'Daftar Overtime',
           },
         ]
       : []),
@@ -772,13 +742,8 @@ function MainApp() {
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <CalendarClock className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                  <span className="truncate">Daftar Overtime (HR)</span>
+                  <span className="truncate">Daftar Overtime</span>
                 </span>
-                {hrOvertimePendingCount > 0 && (
-                  <span className="font-mono text-[11px] font-bold text-[#fde7c2] tabular-nums">
-                    {hrOvertimePendingCount}
-                  </span>
-                )}
               </button>
             )}
 
@@ -916,7 +881,7 @@ function MainApp() {
                 onClick={() => {
                   setFormOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Reimbursement</span>
@@ -929,7 +894,7 @@ function MainApp() {
                 onClick={() => {
                   setOvertimeFormOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-3 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Overtime</span>
@@ -960,7 +925,11 @@ function MainApp() {
         </div>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto space-y-5">
+        <main
+          className={`flex-1 p-4 sm:p-6 ${
+            showMobileBottomCta ? 'pb-24 md:pb-6' : ''
+          } max-w-[1440px] w-full mx-auto space-y-4 sm:space-y-5`}
+        >
           {toastMessage && (
             <div
               role="status"
@@ -1095,6 +1064,31 @@ function MainApp() {
         </main>
       </div>
 
+      {/* Mobile Bottom Action Bar for Employee Submissions */}
+      {showMobileBottomCta && (
+        <div className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur px-4 py-3 shadow-[0_-4px_12px_rgba(10,23,46,0.08)] md:hidden">
+          {activeTab === 'employee_history' ? (
+            <button
+              type="button"
+              onClick={() => setFormOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              <span>Ajukan Reimbursement</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOvertimeFormOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              <span>Ajukan Overtime</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Employee Claim Submission Modal */}
       {canViewPersonalTabs && (
         <ClaimFormModal
@@ -1115,7 +1109,6 @@ function MainApp() {
         <OvertimeFormModal
           open={overtimeFormOpen}
           currentUserProfile={bundle?.currentUserProfile || null}
-          hrName={hrOvertimeName}
           isSubmitting={isMutating}
           onClose={() => {
             setOvertimeFormOpen(false);

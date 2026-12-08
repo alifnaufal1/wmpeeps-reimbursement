@@ -77,20 +77,20 @@ export const SetupView: React.FC<SetupViewProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50 text-[#272422] flex flex-col">
-      <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="font-display text-lg font-bold text-[#0a172e]">
+      <header className="border-b border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span className="font-display text-base sm:text-lg font-bold text-[#0a172e] whitespace-nowrap">
             People Space
           </span>
-          <span className="text-xs text-slate-400">/</span>
-          <span className="text-xs font-medium text-slate-600">
+          <span className="text-xs text-slate-400 hidden sm:inline">/</span>
+          <span className="text-xs font-medium text-slate-600 truncate hidden sm:inline">
             {mode === 'needs_script_url'
               ? 'Koneksi Backend Kode.gs'
               : 'Verifikasi Whitelist'}
           </span>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <div className="text-right hidden sm:block">
             <p className="text-xs font-semibold text-[#0a172e]">{userName}</p>
             <p className="text-xs text-slate-500">{userEmail}</p>
@@ -106,9 +106,9 @@ export const SetupView: React.FC<SetupViewProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-6">
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
         {mode === 'unregistered' ? (
-          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-8 space-y-6">
+          <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 sm:p-8 space-y-5 sm:space-y-6">
             <div className="flex items-start gap-3.5">
               <ShieldAlert className="h-6 w-6 shrink-0 text-[#ef8423] mt-0.5" />
               <div className="space-y-1.5">
@@ -165,12 +165,12 @@ export const SetupView: React.FC<SetupViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="w-full max-w-4xl rounded-lg border border-slate-200 bg-white p-8 space-y-7">
+          <div className="w-full max-w-4xl rounded-lg border border-slate-200 bg-white p-5 sm:p-8 space-y-6 sm:space-y-7">
             <div className="space-y-2">
-              <h1 className="font-display text-2xl font-bold text-[#0a172e]">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#0a172e]">
                 Hubungkan Backend Google Apps Script (Kode.gs)
               </h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 Dengan arsitektur <strong>Kode.gs</strong>, karyawan tidak memerlukan
                 akses langsung ke Google Spreadsheet dan data antar-karyawan terisolasi
                 sepenuhnya di sisi server Apps Script.
@@ -183,12 +183,12 @@ export const SetupView: React.FC<SetupViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
               {/* Step 1: Copy / Download Kode.gs */}
-              <div className="lg:col-span-7 rounded-lg border border-slate-200 p-5 space-y-4">
-                <div className="flex items-center justify-between gap-3">
+              <div className="lg:col-span-7 rounded-lg border border-slate-200 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-[#033367]">
-                    <Code2 className="h-4 w-4" />
+                    <Code2 className="h-4 w-4 shrink-0" />
                     <h2 className="text-sm font-bold">
                       Langkah 1: Pasang Kode.gs di Spreadsheet
                     </h2>

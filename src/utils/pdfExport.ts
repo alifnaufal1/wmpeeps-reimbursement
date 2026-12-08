@@ -641,11 +641,11 @@ export async function downloadOvertimePdf({
   doc.text(reasonLines, marginX + 4, y + 6.5);
   y += reasonBoxH + 8;
 
-  // Section 3: Persetujuan Berjenjang
+  // Section 3: Persetujuan Atasan
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(3, 51, 103);
-  doc.text('3. RIWAYAT PERSETUJUAN ATASAN & HR', marginX, y);
+  doc.text('3. RIWAYAT PERSETUJUAN ATASAN', marginX, y);
   y += 3;
   doc.setDrawColor(226, 232, 240);
   doc.line(marginX, y, pageWidth - marginX, y);
@@ -659,12 +659,6 @@ export async function downloadOvertimePdf({
         ? formatDateTimeId(overtime.supervisorActedAt)
         : '—',
       note: overtime.supervisorNote || '—',
-    },
-    {
-      title: `HR (${hrName})`,
-      status: approvalLabelId(overtime.statusHr),
-      actedAt: overtime.hrActedAt ? formatDateTimeId(overtime.hrActedAt) : '—',
-      note: overtime.hrNote || '—',
     },
   ];
 

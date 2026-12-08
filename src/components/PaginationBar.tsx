@@ -44,8 +44,8 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   };
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-3 text-xs text-slate-600">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 sm:px-5 py-3 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 sm:gap-3">
         <span className="tabular-nums">
           Menampilkan{' '}
           <strong className="font-semibold text-[#0a172e]">
@@ -73,7 +73,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
         </label>
       </div>
 
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1">
         <button
           type="button"
           onClick={() => onPageChange(safePage - 1)}

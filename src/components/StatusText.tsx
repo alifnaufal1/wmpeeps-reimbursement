@@ -95,7 +95,7 @@ export const OvertimeOverallStatusText: React.FC<{
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#033367] whitespace-nowrap">
         <Clock className="h-3.5 w-3.5 shrink-0 text-[#ef8423]" />
-        <span>Finalisasi Atasan</span>
+        <span>Menunggu Atasan</span>
       </span>
     );
   }
