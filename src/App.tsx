@@ -338,7 +338,8 @@ function MainApp() {
     overtime: OvertimeRecord,
     actorType: 'supervisor' | 'hr',
     decision: 'APPROVED' | 'REJECTED',
-    note: string
+    note: string,
+    approvedHours?: number
   ) => {
     if (!user) return;
     setIsMutating(true);
@@ -351,7 +352,8 @@ function MainApp() {
         overtime.id,
         actorType,
         decision,
-        note
+        note,
+        approvedHours
       );
       showToast(
         decision === 'APPROVED'
@@ -1155,6 +1157,8 @@ function MainApp() {
         role={role}
         isHrOvertime={isHrOvertime}
         hrName={hrOvertimeName}
+        overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
+        overtimePayPercent={bundle?.config.overtimePayPercent}
         isUpdating={isMutating}
         onClose={() => setInspectingOvertime(null)}
         onOvertimeDecision={handleOvertimeDecision}

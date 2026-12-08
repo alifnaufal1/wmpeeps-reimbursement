@@ -95,6 +95,7 @@ export interface OvertimeRecord {
   hrActedAt: string;
   overallStatus: OvertimeOverallStatus;
   totalBayaran?: number;
+  requestedDurationHours?: number;
 }
 
 export interface WhitelistUser {

@@ -102,6 +102,7 @@ const OVERTIME_HEADERS = [
   'hr_acted_at',
   'overall_status',
   'total_bayaran',
+  'requested_duration_hours',
 ];
 
 // Menyesuaikan kolom spreadsheet HR + kolom opsional Role, Active & Supervisor Email
@@ -170,6 +171,7 @@ const OVT_COL = {
   HR_ACTED_AT: 22,
   OVERALL_STATUS: 23,
   TOTAL_BAYARAN: 24,
+  REQUESTED_DURATION_HOURS: 25,
 };
 
 function onOpen() {
@@ -257,6 +259,7 @@ function formatReimbursementSheet() {
     if (lastOvtRow > 1) {
       ovtSheet.getRange(2, OVT_COL.DURATION_HOURS, lastOvtRow - 1, 1).setNumberFormat('0.00');
       ovtSheet.getRange(2, OVT_COL.TOTAL_BAYARAN, lastOvtRow - 1, 1).setNumberFormat('"Rp "#,##0');
+      ovtSheet.getRange(2, OVT_COL.REQUESTED_DURATION_HOURS, lastOvtRow - 1, 1).setNumberFormat('0.00');
     }
   }
 }
@@ -851,7 +854,8 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
   sheet.getRange(targetRow, OVT_COL.START_TIME, 1, 2).setNumberFormat('@');
   sheet.getRange(targetRow, OVT_COL.DURATION_HOURS).setNumberFormat('0.00');
   sheet.getRange(targetRow, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
-  sheet.getRange(targetRow, 1, 1, 24).setValues([[
+  sheet.getRange(targetRow, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00');
+  sheet.getRange(targetRow, 1, 1, 25).setValues([[
     overtimeId,
     nowIso,
     nowIso,
@@ -876,6 +880,7 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     '',
     initialOverall,
     totalBayaran,
+    dur.hours,
   ]]);
 
   const hrEmail = String(cfg.hr_overtime_email || cfg.admin_1_email || '').trim();
@@ -923,10 +928,36 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   const rowNum = findClaimRowById_(sheet, overtimeId);
   if (rowNum < 2) throw new Error('Data overtime tidak ditemukan.');
 
-  const row = sheet.getRange(rowNum, 1, 1, 23).getValues()[0];
+  const row = sheet.getRange(rowNum, 1, 1, 25).getValues()[0];
   const empEmail = String(row[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
   const empName = String(row[OVT_COL.EMPLOYEE_NAME - 1] || '').trim();
   const rowSupEmail = String(row[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
+  const existingDurationHours = Number(row[OVT_COL.DURATION_HOURS - 1]) || 0;
+  const existingReqRaw = row[OVT_COL.REQUESTED_DURATION_HOURS - 1];
+  const existingReqHours =
+    existingReqRaw !== '' && existingReqRaw !== undefined && existingReqRaw !== null && !isNaN(Number(existingReqRaw))
+      ? Number(existingReqRaw)
+      : existingDurationHours;
+
+  let finalDurationHours = existingDurationHours;
+  let finalDurationMinutes =
+    Number(row[OVT_COL.DURATION_MINUTES - 1]) || Math.round(existingDurationHours * 60);
+  let hasAdjustedHours = false;
+
+  if (
+    decision === 'APPROVED' &&
+    payload.approvedHours !== undefined &&
+    payload.approvedHours !== null &&
+    String(payload.approvedHours).trim() !== ''
+  ) {
+    const parsedHours = Number(String(payload.approvedHours).replace(',', '.').trim());
+    if (!isFinite(parsedHours) || parsedHours <= 0 || parsedHours > 24) {
+      throw new Error('Jumlah jam yang disetujui harus lebih dari 0 dan maksimal 24 jam.');
+    }
+    finalDurationHours = Math.round(parsedHours * 100) / 100;
+    finalDurationMinutes = Math.round(finalDurationHours * 60);
+    hasAdjustedHours = true;
+  }
 
   const empProfile = users.find(function (u) {
     return u.email === empEmail;
@@ -978,6 +1009,19 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
     sheet.getRange(rowNum, OVT_COL.STATUS_HR, 1, 3).setValues([[decision, note, nowIso]]);
   }
 
+  if (hasAdjustedHours) {
+    if (existingReqRaw === '' || existingReqRaw === undefined || existingReqRaw === null) {
+      sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00');
+      sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setValue(existingReqHours);
+    }
+    sheet.getRange(rowNum, OVT_COL.DURATION_MINUTES).setValue(finalDurationMinutes);
+    sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setNumberFormat('0.00');
+    sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setValue(finalDurationHours);
+    const updatedPay = computeOvertimePayServer_(finalDurationHours, cfg || {});
+    sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
+    sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setValue(updatedPay);
+  }
+
   const overall = computeOvertimeOverallStatus_(
     statusSup,
     statusHr,
@@ -985,6 +1029,11 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   );
   sheet.getRange(rowNum, OVT_COL.UPDATED_AT).setValue(nowIso);
   sheet.getRange(rowNum, OVT_COL.OVERALL_STATUS).setValue(overall);
+
+  const hoursSummaryText =
+    Math.abs(existingReqHours - finalDurationHours) >= 0.01
+      ? finalDurationHours.toFixed(2) + ' jam (diajukan: ' + existingReqHours.toFixed(2) + ' jam)'
+      : finalDurationHours.toFixed(2) + ' jam';
 
   if (
     actorType === 'hr' &&
@@ -1004,8 +1053,8 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
           ' (' +
           empName +
           ', ' +
-          Number(row[OVT_COL.DURATION_HOURS - 1] || 0).toFixed(2) +
-          ' jam).\\n' +
+          hoursSummaryText +
+          ').\\n' +
           (note ? 'Catatan HR: ' + note + '\\n' : '') +
           '\\nPengajuan masih menunggu keputusan final Anda sebagai Atasan Langsung.'
       );
@@ -1021,8 +1070,8 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
         '[People Space] Update Overtime ' + overtimeId + ': ' + overall,
         'Halo ' + empName + ',\\n\\n' +
           'Status pengajuan overtime ' + overtimeId + ' (' +
-          Number(row[OVT_COL.DURATION_HOURS - 1] || 0).toFixed(2) +
-          ' jam) kini: ' + overall + '.\\n' +
+          hoursSummaryText +
+          ') kini: ' + overall + '.\\n' +
           (note ? 'Catatan: ' + note + '\\n' : '')
       );
     } catch (mailErr) {
@@ -1460,7 +1509,7 @@ function readClaims_(ss) {
 function readOvertimes_(ss, cfg) {
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const colCount = Math.max(sheet.getLastColumn(), 24);
+  const colCount = Math.max(sheet.getLastColumn(), 25);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
   const list = [];
   rows.forEach(function (r, idx) {
@@ -1473,6 +1522,11 @@ function readOvertimes_(ss, cfg) {
     const durationMinutes = Number(r[OVT_COL.DURATION_MINUTES - 1]) || 0;
     const durationHours =
       Number(r[OVT_COL.DURATION_HOURS - 1]) || Number((durationMinutes / 60).toFixed(2));
+    const rawReqHours = r[OVT_COL.REQUESTED_DURATION_HOURS - 1];
+    const requestedDurationHours =
+      rawReqHours !== '' && rawReqHours !== undefined && rawReqHours !== null && !isNaN(Number(rawReqHours))
+        ? Number(rawReqHours)
+        : durationHours;
     const rawPayCell = r[OVT_COL.TOTAL_BAYARAN - 1];
     const totalBayaran =
       rawPayCell !== '' && rawPayCell !== undefined && rawPayCell !== null && !isNaN(Number(rawPayCell))
@@ -1497,6 +1551,7 @@ function readOvertimes_(ss, cfg) {
       endTime: formatTimeCell_(r[OVT_COL.END_TIME - 1]),
       durationMinutes: durationMinutes,
       durationHours: durationHours,
+      requestedDurationHours: requestedDurationHours,
       reason: String(r[OVT_COL.REASON - 1] || ''),
       evidenceFileId: String(r[OVT_COL.EVIDENCE_FILE_ID - 1] || ''),
       evidenceUrl: String(r[OVT_COL.EVIDENCE_URL - 1] || ''),

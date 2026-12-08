@@ -35,13 +35,16 @@ interface OvertimeDetailModalProps {
   role: ResolvedSessionRole;
   isHrOvertime: boolean;
   hrName: string;
+  overtimeUmpJakarta?: number;
+  overtimePayPercent?: number;
   isUpdating: boolean;
   onClose: () => void;
   onOvertimeDecision: (
     overtime: OvertimeRecord,
     actorType: 'supervisor' | 'hr',
     decision: 'APPROVED' | 'REJECTED',
-    note: string
+    note: string,
+    approvedHours?: number
   ) => Promise<void>;
 }
 
@@ -54,6 +57,8 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   role,
   isHrOvertime,
   hrName,
+  overtimeUmpJakarta,
+  overtimePayPercent,
   isUpdating,
   onClose,
   onOvertimeDecision,
@@ -65,6 +70,8 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   const [rejectMode, setRejectMode] = useState(false);
   const [decisionNote, setDecisionNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
+  const [approvedHoursInput, setApprovedHoursInput] = useState('');
+  const [hoursError, setHoursError] = useState<string | null>(null);
   const [pendingDecision, setPendingDecision] = useState<
     'APPROVED' | 'REJECTED' | null
   >(null);
@@ -74,6 +81,10 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     setRejectMode(false);
     setDecisionNote('');
     setNoteError(null);
+    setApprovedHoursInput(
+      overtime ? String(overtime.durationHours ?? '') : ''
+    );
+    setHoursError(null);
     setPendingDecision(null);
 
     if (
@@ -186,9 +197,43 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     role === 'admin_2' ||
     role === 'setup_owner';
 
+  const requestedHours =
+    typeof overtime.requestedDurationHours === 'number' &&
+    Number.isFinite(overtime.requestedDurationHours)
+      ? overtime.requestedDurationHours
+      : overtime.durationHours;
+
+  const parseApprovedHours = (raw: string): number | null => {
+    const normalized = raw.replace(',', '.').trim();
+    if (!normalized) return null;
+    const num = Number(normalized);
+    if (!Number.isFinite(num) || num <= 0 || num > 24) return null;
+    return Number(num.toFixed(2));
+  };
+
+  const parsedApprovedHours = parseApprovedHours(approvedHoursInput);
+  const effectiveApprovedHours = parsedApprovedHours ?? overtime.durationHours;
+  const effectiveApprovedMinutes = Math.round(effectiveApprovedHours * 60);
+  const estimatedAdjustedPay = computeOvertimePay(
+    effectiveApprovedHours,
+    overtimeUmpJakarta,
+    overtimePayPercent
+  );
+  const isHoursAdjustedInForm =
+    parsedApprovedHours !== null &&
+    Math.abs(parsedApprovedHours - requestedHours) >= 0.01;
+
   const handleTriggerApprove = () => {
     setRejectMode(false);
     setNoteError(null);
+    const parsed = parseApprovedHours(approvedHoursInput);
+    if (parsed === null) {
+      setHoursError(
+        'Masukkan jumlah jam disetujui yang valid (lebih dari 0 dan maksimal 24 jam).'
+      );
+      return;
+    }
+    setHoursError(null);
     setPendingDecision('APPROVED');
   };
 
@@ -196,6 +241,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     if (!rejectMode) {
       setRejectMode(true);
       setNoteError(null);
+      setHoursError(null);
       return;
     }
     if (!decisionNote.trim() || decisionNote.trim().length < 4) {
@@ -209,8 +255,18 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   const handleConfirmDecision = async () => {
     if (!activeActorType || !pendingDecision) return;
     const dec = pendingDecision;
+    const approvedHoursToSend =
+      dec === 'APPROVED'
+        ? parseApprovedHours(approvedHoursInput) ?? overtime.durationHours
+        : undefined;
     setPendingDecision(null);
-    await onOvertimeDecision(overtime, activeActorType, dec, decisionNote);
+    await onOvertimeDecision(
+      overtime,
+      activeActorType,
+      dec,
+      decisionNote,
+      approvedHoursToSend
+    );
   };
 
   const handleDownloadPdf = async () => {
@@ -287,6 +343,14 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                   {formatDateId(overtime.overtimeDate)} ({overtime.startTime} –{' '}
                   {overtime.endTime})
                 </p>
+                {typeof overtime.requestedDurationHours === 'number' &&
+                  Math.abs(
+                    overtime.requestedDurationHours - overtime.durationHours
+                  ) >= 0.01 && (
+                    <p className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      Diajukan awal: {overtime.requestedDurationHours.toFixed(2)} jam
+                    </p>
+                  )}
               </div>
 
               <div className="space-y-3 border-t border-slate-200 pt-4 text-xs">
@@ -296,7 +360,11 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                     {formatRupiah(
                       typeof overtime.totalBayaran === 'number'
                         ? overtime.totalBayaran
-                        : computeOvertimePay(overtime.durationHours)
+                        : computeOvertimePay(
+                            overtime.durationHours,
+                            overtimeUmpJakarta,
+                            overtimePayPercent
+                          )
                     )}
                   </span>
                 </div>
@@ -433,21 +501,75 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                   )}
 
                   {!rejectMode && (
-                    <div>
-                      <label
-                        htmlFor="overtime-approve-note"
-                        className="block text-[11px] text-slate-500 mb-1"
-                      >
-                        Catatan opsional
-                      </label>
-                      <input
-                        id="overtime-approve-note"
-                        type="text"
-                        value={decisionNote}
-                        onChange={(e) => setDecisionNote(e.target.value)}
-                        placeholder="Catatan persetujuan (opsional)"
-                        className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
-                      />
+                    <div className="space-y-3">
+                      <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor="overtime-approved-hours"
+                            className="block text-xs font-semibold text-[#0a172e]"
+                          >
+                            Jumlah Jam Disetujui (Jam)
+                          </label>
+                          {isHoursAdjustedInForm && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setApprovedHoursInput(String(requestedHours));
+                                setHoursError(null);
+                              }}
+                              className="text-[11px] font-semibold text-[#033367] hover:underline whitespace-nowrap"
+                            >
+                              Reset ({requestedHours.toFixed(2)} jam)
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          id="overtime-approved-hours"
+                          type="number"
+                          min="0.01"
+                          max="24"
+                          step="any"
+                          inputMode="decimal"
+                          value={approvedHoursInput}
+                          onChange={(e) => {
+                            setApprovedHoursInput(e.target.value);
+                            if (hoursError) setHoursError(null);
+                          }}
+                          placeholder="Contoh: 2 atau 1.5"
+                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span className="font-mono tabular-nums">
+                            Diajukan: {requestedHours.toFixed(2)} jam
+                          </span>
+                          <span className="font-mono font-semibold text-[#033367] tabular-nums">
+                            Bayaran:{' '}
+                            {parsedApprovedHours !== null
+                              ? formatRupiah(estimatedAdjustedPay)
+                              : '-'}
+                          </span>
+                        </div>
+                        {hoursError && (
+                          <p className="text-xs text-[#DC2626]">{hoursError}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="overtime-approve-note"
+                          className="block text-[11px] text-slate-500 mb-1"
+                        >
+                          Catatan opsional
+                        </label>
+                        <input
+                          id="overtime-approve-note"
+                          type="text"
+                          value={decisionNote}
+                          onChange={(e) => setDecisionNote(e.target.value)}
+                          placeholder="Catatan persetujuan (opsional)"
+                          className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -572,10 +694,30 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         details={[
           { label: 'ID Overtime', value: overtime.id },
           { label: 'Karyawan', value: overtime.employeeName },
+          ...(pendingDecision === 'APPROVED' && isHoursAdjustedInForm
+            ? [
+                {
+                  label: 'Jam Diajukan',
+                  value: `${requestedHours.toFixed(2)} jam`,
+                },
+              ]
+            : []),
           {
-            label: 'Durasi',
-            value: `${formatDurationId(overtime.durationMinutes)} (${formatHoursDecimal(overtime.durationMinutes)})`,
+            label:
+              pendingDecision === 'APPROVED' ? 'Jam Disetujui' : 'Durasi',
+            value:
+              pendingDecision === 'APPROVED'
+                ? `${formatDurationId(effectiveApprovedMinutes)} (${effectiveApprovedHours.toFixed(2)} jam)`
+                : `${formatDurationId(overtime.durationMinutes)} (${formatHoursDecimal(overtime.durationMinutes)})`,
           },
+          ...(pendingDecision === 'APPROVED'
+            ? [
+                {
+                  label: 'Estimasi Bayaran',
+                  value: formatRupiah(estimatedAdjustedPay),
+                },
+              ]
+            : []),
           ...(decisionNote.trim()
             ? [{ label: 'Catatan', value: decisionNote.trim() }]
             : []),

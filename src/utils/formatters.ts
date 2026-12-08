@@ -258,7 +258,8 @@ export function exportOvertimesToCsv(
     'Jam Mulai',
     'Jam Selesai',
     'Durasi (Menit)',
-    'Total Jam',
+    'Jam Diajukan',
+    'Total Jam Disetujui',
     'Total Bayaran (IDR)',
     'Detail Overtime',
     'Email Atasan',
@@ -272,6 +273,11 @@ export function exportOvertimesToCsv(
 
   const rows = overtimes.map((o) => {
     const profile = userMap.get(o.employeeEmail.toLowerCase());
+    const requestedHours =
+      typeof o.requestedDurationHours === 'number' &&
+      Number.isFinite(o.requestedDurationHours)
+        ? o.requestedDurationHours
+        : o.durationHours;
     const totalPay =
       typeof o.totalBayaran === 'number' && Number.isFinite(o.totalBayaran)
         ? o.totalBayaran
@@ -288,6 +294,7 @@ export function exportOvertimesToCsv(
       o.startTime,
       o.endTime,
       o.durationMinutes,
+      requestedHours.toFixed(2),
       o.durationHours.toFixed(2),
       totalPay,
       o.reason,

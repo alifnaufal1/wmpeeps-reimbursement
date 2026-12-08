@@ -549,11 +549,26 @@ export async function downloadOvertimePdf({
     ['Cabang', employeeProfile?.branchName || '-'],
   ];
 
+  const hasAdjustedHours =
+    typeof overtime.requestedDurationHours === 'number' &&
+    Math.abs(overtime.requestedDurationHours - overtime.durationHours) >= 0.01;
+
   const rightRows: Array<[string, string]> = [
     ['ID Overtime', overtime.id],
     ['Tanggal Overtime', formatDateId(overtime.overtimeDate)],
     ['Jam Mulai - Selesai', `${overtime.startTime} - ${overtime.endTime}`],
-    ['Durasi', formatDurationId(overtime.durationMinutes)],
+    ...(hasAdjustedHours
+      ? [
+          [
+            'Durasi Diajukan',
+            `${(overtime.requestedDurationHours ?? overtime.durationHours).toFixed(2)} jam`,
+          ] as [string, string],
+        ]
+      : []),
+    [
+      hasAdjustedHours ? 'Durasi Disetujui' : 'Durasi',
+      formatDurationId(overtime.durationMinutes),
+    ],
     [
       'Total Bayaran',
       typeof overtime.totalBayaran === 'number'

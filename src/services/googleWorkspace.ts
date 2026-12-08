@@ -295,7 +295,8 @@ export async function submitOvertimeDecision(
   overtimeId: string,
   actorType: 'supervisor' | 'hr',
   decision: 'APPROVED' | 'REJECTED',
-  note: string
+  note: string,
+  approvedHours?: number
 ): Promise<void> {
   await callAppsScript<{ ok: boolean; error?: string }>(scriptUrl, {
     action: 'overtimeDecision',
@@ -304,6 +305,11 @@ export async function submitOvertimeDecision(
     actorType,
     decision,
     note: note.trim(),
+    ...(decision === 'APPROVED' &&
+    typeof approvedHours === 'number' &&
+    Number.isFinite(approvedHours)
+      ? { approvedHours }
+      : {}),
   });
 }
 

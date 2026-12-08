@@ -833,6 +833,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
                           {formatHoursDecimal(overtime.durationMinutes)}
                         </p>
+                        {typeof overtime.requestedDurationHours === 'number' &&
+                          Math.abs(
+                            overtime.requestedDurationHours -
+                              overtime.durationHours
+                          ) >= 0.01 && (
+                            <p className="text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
+                              Diajukan: {overtime.requestedDurationHours.toFixed(2)} jam
+                            </p>
+                          )}
                         <p className="text-[11px] font-mono font-semibold text-[#033367] tabular-nums mt-0.5">
                           {formatRupiah(getOvertimePay(overtime))}
                         </p>
