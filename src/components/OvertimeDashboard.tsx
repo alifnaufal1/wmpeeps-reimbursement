@@ -14,13 +14,18 @@ import {
   WhitelistUser,
 } from '../types/reimbursement';
 import {
+  computeOvertimePay,
+  DEFAULT_OVERTIME_PAY_PERCENT,
+  DEFAULT_OVERTIME_UMP_JAKARTA,
   exportOvertimesToCsv,
   formatDateId,
   formatDurationId,
   formatHoursDecimal,
+  formatRupiah,
 } from '../utils/formatters';
 import { downloadOvertimePdf } from '../utils/pdfExport';
 import { PaginationBar } from './PaginationBar';
+import { SegmentedTabOption, SegmentedTabs } from './SegmentedTabs';
 import { AdminApprovalCell, OvertimeOverallStatusText } from './StatusText';
 
 interface OvertimeDashboardProps {
@@ -30,6 +35,8 @@ interface OvertimeDashboardProps {
   currentUserEmail: string;
   scriptUrl: string;
   hrName: string;
+  overtimeUmpJakarta?: number;
+  overtimePayPercent?: number;
   isLoading: boolean;
   isRefreshing?: boolean;
   onOpenNewOvertime?: () => void;
@@ -39,7 +46,6 @@ interface OvertimeDashboardProps {
 type OvertimeFilter =
   | 'ALL'
   | 'NEEDS_MY_ACTION'
-  | 'Menunggu'
   | 'Menunggu Atasan'
   | 'Menunggu HR'
   | 'Disetujui'
@@ -62,6 +68,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   currentUserEmail,
   scriptUrl,
   hrName,
+  overtimeUmpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
+  overtimePayPercent = DEFAULT_OVERTIME_PAY_PERCENT,
   isLoading,
   isRefreshing = false,
   onOpenNewOvertime,
@@ -238,6 +246,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     });
   }, [monthAndEmployeeScoped, filter, searchQuery, userByEmail, mode]);
 
+  const getOvertimePay = (o: OvertimeRecord): number =>
+    typeof o.totalBayaran === 'number' && Number.isFinite(o.totalBayaran)
+      ? o.totalBayaran
+      : computeOvertimePay(o.durationHours, overtimeUmpJakarta, overtimePayPercent);
+
   const employeeRecap = useMemo(() => {
     const map = new Map<
       string,
@@ -250,6 +263,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         pendingCount: number;
         rejectedCount: number;
         approvedMinutes: number;
+        approvedPay: number;
       }
     >();
 
@@ -269,11 +283,13 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         pendingCount: 0,
         rejectedCount: 0,
         approvedMinutes: 0,
+        approvedPay: 0,
       };
       existing.totalSubmissions += 1;
       if (o.overallStatus === 'Disetujui') {
         existing.approvedCount += 1;
         existing.approvedMinutes += o.durationMinutes || 0;
+        existing.approvedPay += getOvertimePay(o);
       } else if (
         o.overallStatus === 'Ditolak Atasan' ||
         o.overallStatus === 'Ditolak HR'
@@ -295,7 +311,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           item.meta.toLowerCase().includes(q)
       )
       .sort((a, b) => b.approvedMinutes - a.approvedMinutes || a.name.localeCompare(b.name));
-  }, [monthAndEmployeeScoped, userByEmail, searchQuery]);
+  }, [monthAndEmployeeScoped, userByEmail, searchQuery, overtimeUmpJakarta, overtimePayPercent]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -332,7 +348,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     }
   };
 
-  const filterButtons: Array<{ value: OvertimeFilter; label: string }> = [
+  const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> = [
     ...(mode === 'supervisor' || mode === 'hr'
       ? [
           {
@@ -342,11 +358,23 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         ]
       : []),
     { value: 'ALL', label: 'Semua' },
-    { value: 'Menunggu', label: 'Menunggu' },
-    { value: 'Menunggu Atasan', label: 'Menunggu Atasan' },
-    { value: 'Menunggu HR', label: 'Menunggu HR' },
+    {
+      value: 'Menunggu HR',
+      label: 'Tahap HR',
+      title: `Pengajuan tanpa atasan langsung, ditinjau oleh ${hrName}`,
+    },
+    {
+      value: 'Menunggu Atasan',
+      label: 'Finalisasi Atasan',
+      title: `Sudah ditinjau ${hrName}, menunggu keputusan final Atasan Langsung`,
+    },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'REJECTED_ANY', label: 'Ditolak' },
+  ];
+
+  const viewModeOptions: Array<SegmentedTabOption<'list' | 'recap'>> = [
+    { value: 'list', label: 'Daftar Pengajuan' },
+    { value: 'recap', label: 'Rekap Jam Karyawan' },
   ];
 
   const showEmployeeCol = mode === 'supervisor' || mode === 'hr';
@@ -379,7 +407,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 {metrics.waitingAnyCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Penentu akhir: Atasan Langsung
+                Sedang dalam proses tinjauan
               </p>
             </div>
           </>
@@ -418,7 +446,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {mode === 'hr'
-                  ? 'Sudah ditinjau HR, belum beres'
+                  ? 'Sudah ditinjau HR, menunggu atasan'
                   : 'Menunggu keputusan final Anda'}
               </p>
             </div>
@@ -465,22 +493,12 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             {viewMode === 'list' ? (
-              <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
-                {filterButtons.map((btn) => (
-                  <button
-                    key={btn.value}
-                    type="button"
-                    onClick={() => setFilter(btn.value)}
-                    className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      filter === btn.value
-                        ? 'bg-[#033367] text-white'
-                        : 'text-[#272422] hover:bg-white'
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                options={filterButtons}
+                value={filter}
+                onChange={setFilter}
+                ariaLabel="Filter status overtime"
+              />
             ) : (
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0a172e]">
                 <Users className="h-4 w-4 text-[#ef8423]" />
@@ -495,30 +513,13 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
             <div className="flex flex-wrap items-center gap-2.5">
               {showEmployeeCol && (
-                <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('list')}
-                    className={`rounded px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      viewMode === 'list'
-                        ? 'bg-white text-[#0a172e] shadow-xs'
-                        : 'text-slate-600 hover:text-[#0a172e]'
-                    }`}
-                  >
-                    Daftar Pengajuan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('recap')}
-                    className={`rounded px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      viewMode === 'recap'
-                        ? 'bg-white text-[#0a172e] shadow-xs'
-                        : 'text-slate-600 hover:text-[#0a172e]'
-                    }`}
-                  >
-                    Rekap Jam Karyawan
-                  </button>
-                </div>
+                <SegmentedTabs
+                  options={viewModeOptions}
+                  value={viewMode}
+                  onChange={setViewMode}
+                  ariaLabel="Mode tampilan overtime"
+                  variant="subtle"
+                />
               )}
 
               <select
@@ -559,8 +560,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     showEmployeeCol
-                      ? 'Cari nama, divisi, ID, atau alasan...'
-                      : 'Cari ID atau pekerjaan overtime...'
+                      ? 'Cari nama, divisi, ID, atau detail...'
+                      : 'Cari ID atau detail overtime...'
                   }
                   className="w-full rounded-md border border-slate-300 pl-9 pr-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
                 />
@@ -634,8 +635,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     <th className="px-4 py-3 text-right whitespace-nowrap">
                       Ditolak
                     </th>
-                    <th className="px-5 py-3 text-right whitespace-nowrap">
+                    <th className="px-4 py-3 text-right whitespace-nowrap">
                       Total Jam Disetujui
+                    </th>
+                    <th className="px-5 py-3 text-right whitespace-nowrap">
+                      Estimasi Bayaran
                     </th>
                   </tr>
                 </thead>
@@ -670,13 +674,16 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       <td className="px-4 py-3 text-right font-mono tabular-nums text-[#DC2626]">
                         {item.rejectedCount}
                       </td>
-                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         <p className="font-mono font-bold text-[#0a172e] tabular-nums">
                           {formatDurationId(item.approvedMinutes)}
                         </p>
                         <p className="text-[11px] text-slate-500 font-mono tabular-nums">
                           {formatHoursDecimal(item.approvedMinutes)}
                         </p>
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono font-semibold text-[#033367] tabular-nums whitespace-nowrap">
+                        {formatRupiah(item.approvedPay)}
                       </td>
                     </tr>
                   ))}
@@ -724,10 +731,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">Karyawan</th>
                   )}
                   <th className="px-4 py-3 text-right whitespace-nowrap">
-                    Durasi
+                    Durasi & Bayaran
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
-                    Alasan / Pekerjaan
+                    Detail Overtime
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">Atasan</th>
                   <th className="px-4 py-3 whitespace-nowrap">HR ({hrName})</th>
@@ -825,6 +832,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         </p>
                         <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
                           {formatHoursDecimal(overtime.durationMinutes)}
+                        </p>
+                        <p className="text-[11px] font-mono font-semibold text-[#033367] tabular-nums mt-0.5">
+                          {formatRupiah(getOvertimePay(overtime))}
                         </p>
                       </td>
 

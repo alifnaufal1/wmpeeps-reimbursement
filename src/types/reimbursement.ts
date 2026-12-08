@@ -26,20 +26,20 @@ export type ResolvedSessionRole =
   | 'unregistered';
 
 export type ExpenseCategory =
-  | 'Transportasi'
-  | 'Konsumsi'
-  | 'Akomodasi'
-  | 'Operasional Kantor'
+  | 'Operation Bisnis'
   | 'Perjalanan Dinas'
-  | 'Lainnya';
+  | 'Event'
+  | 'Marketing'
+  | 'Training'
+  | 'Meeting';
 
 export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
-  'Transportasi',
-  'Konsumsi',
-  'Akomodasi',
-  'Operasional Kantor',
+  'Operation Bisnis',
   'Perjalanan Dinas',
-  'Lainnya',
+  'Event',
+  'Marketing',
+  'Training',
+  'Meeting',
 ];
 
 export interface ReimbursementClaim {
@@ -50,7 +50,7 @@ export interface ReimbursementClaim {
   employeeEmail: string;
   employeeName: string;
   expenseDate: string;
-  category: ExpenseCategory;
+  category: ExpenseCategory | string;
   amount: number;
   reason: string;
   receiptFileId: string;
@@ -94,6 +94,7 @@ export interface OvertimeRecord {
   hrNote: string;
   hrActedAt: string;
   overallStatus: OvertimeOverallStatus;
+  totalBayaran?: number;
 }
 
 export interface WhitelistUser {
@@ -123,6 +124,8 @@ export interface AppConfig {
   appsScriptUrl: string;
   ownerEmail: string;
   superAdminEmail?: string;
+  overtimeUmpJakarta?: number;
+  overtimePayPercent?: number;
 }
 
 export interface WorkspaceBundle {

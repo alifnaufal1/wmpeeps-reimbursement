@@ -281,7 +281,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
 
               <div className="space-y-1.5 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
-                  Alasan Reimbursement
+                  Detail Reimbursement
                 </p>
                 <p className="text-sm leading-relaxed text-[#272422] whitespace-pre-wrap">
                   {claim.reason}
@@ -291,7 +291,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               {/* Dual Admin Approval Status */}
               <div className="space-y-3 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
-                  Status Persetujuan Dua Admin
+                  Status Persetujuan
                 </p>
 
                 <div className="space-y-2.5">
@@ -350,9 +350,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
 
                   {activeAdminSlot === 'admin_2' && isFinalizedByAdmin1 ? (
                     <div className="rounded-md bg-[#fde7c2] px-3.5 py-2.5 text-xs text-[#272422] leading-relaxed">
-                      Klaim ini sudah berstatus{' '}
-                      <strong>{claim.overallStatus}</strong> oleh {admin1Name},
-                      sehingga tidak memerlukan persetujuan {admin2Name} lagi.
+                      Sudah diputuskan oleh {admin1Name} (<strong>{claim.overallStatus}</strong>).
                     </div>
                   ) : (
                     <>

@@ -7,6 +7,8 @@ import {
   FilePlus2,
   History,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   Settings,
   Unplug,
@@ -93,6 +95,25 @@ function MainApp() {
     useState<OvertimeRecord | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const saved = window.localStorage.getItem('people_space_sidebar_open');
+    if (saved === 'false') return false;
+    return true;
+  });
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const setSidebarVisible = useCallback((next: boolean) => {
+    setIsSidebarOpen(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('people_space_sidebar_open', String(next));
+    }
+  }, []);
+
+  const handleSelectTab = useCallback((tab: ActiveTab) => {
+    setActiveTab(tab);
+    setIsMobileMenuOpen(false);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -566,21 +587,59 @@ function MainApp() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-[#272422] flex flex-col md:flex-row">
-      {/* Left Sidebar (#0a172e Midnight Navy) */}
-      <aside className="w-full md:w-[252px] shrink-0 bg-[#0a172e] text-white flex flex-col justify-between">
-        <div>
-          <div className="border-b border-white/10 px-6 py-5">
-            <span className="font-display text-xl font-bold tracking-tight text-white">
-              People Space
-            </span>
-          </div>
+      {isMobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-[#0a172e]/55 backdrop-blur-[1px] md:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar (#0a172e Midnight Navy): slide-over drawer on mobile, collapsible sidebar on desktop */}
+      {(isSidebarOpen || isMobileMenuOpen) && (
+        <aside
+          className={`${
+            isMobileMenuOpen
+              ? 'fixed inset-y-0 left-0 z-50 flex w-[272px] shadow-2xl'
+              : 'hidden'
+          } ${
+            isSidebarOpen
+              ? 'md:static md:flex md:w-[252px] md:shadow-none'
+              : 'md:hidden'
+          } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
+        >
+          <div>
+            <div className="border-b border-white/10 px-5 py-4 flex items-center justify-between gap-3">
+              <span className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap">
+                People Space
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-label="Tutup menu navigasi"
+                title="Tutup menu"
+                className="rounded-md p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white shrink-0 md:hidden"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarVisible(false)}
+                aria-label="Tutup sidebar"
+                aria-expanded={true}
+                title="Tutup sidebar"
+                className="hidden md:inline-flex rounded-md p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white shrink-0"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
+            </div>
 
           <nav className="p-4 space-y-1.5" aria-label="Navigasi utama">
             {canViewPersonalTabs && (
               <>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('employee_history')}
+                  onClick={() => handleSelectTab('employee_history')}
                   className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
                     activeTab === 'employee_history'
                       ? 'bg-[#033367] text-white'
@@ -592,7 +651,7 @@ function MainApp() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('employee_overtime')}
+                  onClick={() => handleSelectTab('employee_overtime')}
                   className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
                     activeTab === 'employee_overtime'
                       ? 'bg-[#033367] text-white'
@@ -608,7 +667,7 @@ function MainApp() {
             {isSupervisor && (
               <button
                 type="button"
-                onClick={() => setActiveTab('supervisor_overtime')}
+                onClick={() => handleSelectTab('supervisor_overtime')}
                 className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'supervisor_overtime'
                     ? 'bg-[#033367] text-white'
@@ -630,7 +689,7 @@ function MainApp() {
             {canViewReimbursementAdmin && (
               <button
                 type="button"
-                onClick={() => setActiveTab('admin_queue')}
+                onClick={() => handleSelectTab('admin_queue')}
                 className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'admin_queue'
                     ? 'bg-[#033367] text-white'
@@ -645,7 +704,7 @@ function MainApp() {
             {canViewHrOvertime && (
               <button
                 type="button"
-                onClick={() => setActiveTab('hr_overtime')}
+                onClick={() => handleSelectTab('hr_overtime')}
                 className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'hr_overtime'
                     ? 'bg-[#033367] text-white'
@@ -667,7 +726,7 @@ function MainApp() {
             {canManageSettings && (
               <button
                 type="button"
-                onClick={() => setActiveTab('admin_settings')}
+                onClick={() => handleSelectTab('admin_settings')}
                 className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
                   activeTab === 'admin_settings'
                     ? 'bg-[#033367] text-white'
@@ -711,7 +770,10 @@ function MainApp() {
             {canManageSettings && (
               <button
                 type="button"
-                onClick={handleDisconnectScriptUrl}
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleDisconnectScriptUrl();
+                }}
                 title="Ganti URL Web App Kode.gs"
                 className="inline-flex items-center justify-center rounded-md border border-white/15 px-2.5 py-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
               >
@@ -729,12 +791,37 @@ function MainApp() {
           </div>
         </div>
       </aside>
+      )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb on left, primary action on right */}
-        <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between gap-6">
+        <header className="border-b border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 sm:gap-6">
           <div className="min-w-0 flex items-center gap-2.5 text-sm">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              aria-label="Buka menu navigasi"
+              aria-expanded={isMobileMenuOpen}
+              title="Buka menu"
+              className="inline-flex md:hidden items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#033367] transition-colors hover:bg-slate-50 shrink-0 whitespace-nowrap"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+              <span>Menu</span>
+            </button>
+            {!isSidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setSidebarVisible(true)}
+                aria-label="Buka sidebar"
+                aria-expanded={false}
+                title="Buka sidebar"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#033367] transition-colors hover:bg-slate-50 shrink-0 whitespace-nowrap"
+              >
+                <PanelLeftOpen className="h-4 w-4" />
+                <span>Menu</span>
+              </button>
+            )}
             <span className="font-semibold text-[#033367] whitespace-nowrap">
               {roleDisplayLabel}
             </span>
@@ -845,6 +932,8 @@ function MainApp() {
               currentUserEmail={user.email || ''}
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
+              overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
+              overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewOvertime={() => setOvertimeFormOpen(true)}
@@ -858,6 +947,8 @@ function MainApp() {
               currentUserEmail={user.email || ''}
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
+              overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
+              overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
@@ -870,6 +961,8 @@ function MainApp() {
               currentUserEmail={user.email || ''}
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
+              overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
+              overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
@@ -904,6 +997,8 @@ function MainApp() {
               currentUserEmail={user.email || ''}
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
+              overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
+              overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewOvertime={() => setOvertimeFormOpen(true)}

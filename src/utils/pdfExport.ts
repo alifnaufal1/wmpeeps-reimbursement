@@ -254,11 +254,11 @@ export async function downloadClaimPdf({
   );
   y = Math.max(leftEndY, rightEndY) + 4;
 
-  // Section 2: Alasan Reimbursement
+  // Section 2: Detail Reimbursement
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(3, 51, 103);
-  doc.text('2. ALASAN REIMBURSEMENT', marginX, y);
+  doc.text('2. DETAIL REIMBURSEMENT', marginX, y);
   y += 3;
   doc.setDrawColor(226, 232, 240);
   doc.line(marginX, y, pageWidth - marginX, y);
@@ -554,6 +554,12 @@ export async function downloadOvertimePdf({
     ['Tanggal Overtime', formatDateId(overtime.overtimeDate)],
     ['Jam Mulai - Selesai', `${overtime.startTime} - ${overtime.endTime}`],
     ['Durasi', formatDurationId(overtime.durationMinutes)],
+    [
+      'Total Bayaran',
+      typeof overtime.totalBayaran === 'number'
+        ? formatRupiah(overtime.totalBayaran)
+        : '-',
+    ],
     ['Atasan Langsung', supervisorName || overtime.supervisorEmail || '-'],
   ];
 
@@ -702,7 +708,11 @@ export async function downloadOvertimePdf({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(39, 36, 34);
-  doc.text(`Nama File: ${overtime.evidenceName || '-'}`, marginX, y);
+  doc.text(
+    `Nama File: ${overtime.evidenceName || 'Tidak ada lampiran'}`,
+    marginX,
+    y
+  );
   y += 5.5;
 
   if (overtime.evidenceUrl) {

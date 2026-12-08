@@ -31,7 +31,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
   const [expenseDate, setExpenseDate] = useState(
     new Date().toISOString().slice(0, 10)
   );
-  const [category, setCategory] = useState<ExpenseCategory>('Transportasi');
+  const [category, setCategory] = useState<ExpenseCategory>(EXPENSE_CATEGORIES[0]);
   const [amountInput, setAmountInput] = useState('');
   const [bankName, setBankName] = useState('');
   const [bankAccountNumber, setBankAccountNumber] = useState('');
@@ -47,7 +47,12 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       setExpenseDate(
         editingClaim.expenseDate || new Date().toISOString().slice(0, 10)
       );
-      setCategory(editingClaim.category || 'Lainnya');
+      const matchedCategory = EXPENSE_CATEGORIES.includes(
+        editingClaim.category as ExpenseCategory
+      )
+        ? (editingClaim.category as ExpenseCategory)
+        : EXPENSE_CATEGORIES[0];
+      setCategory(matchedCategory);
       setAmountInput(String(editingClaim.amount || ''));
       setBankName(editingClaim.bankName || '');
       setBankAccountNumber(editingClaim.bankAccountNumber || '');
@@ -57,7 +62,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       setFormError(null);
     } else {
       setExpenseDate(new Date().toISOString().slice(0, 10));
-      setCategory('Transportasi');
+      setCategory(EXPENSE_CATEGORIES[0]);
       setAmountInput('');
       setBankName('');
       setBankAccountNumber('');
@@ -116,7 +121,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       return;
     }
     if (!reason.trim() || reason.trim().length < 5) {
-      setFormError('Tuliskan alasan reimbursement minimal 5 karakter.');
+      setFormError('Tuliskan detail reimbursement minimal 5 karakter.');
       return;
     }
     if (!editingClaim && !file) {
@@ -161,7 +166,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                 Ajukan Reimbursement Baru
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Keputusan akhir persetujuan ditentukan oleh {admin1Name}.
+                Lengkapi rincian pengeluaran, rekening tujuan, dan lampirkan bukti transaksi.
               </p>
             </div>
             <button
@@ -319,7 +324,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                 htmlFor="expense-reason"
                 className="block text-xs font-semibold text-[#0a172e] mb-1.5"
               >
-                Alasan Reimbursement
+                Detail Reimbursement
               </label>
               <textarea
                 id="expense-reason"
@@ -420,7 +425,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       <ConfirmModal
         open={confirmOpen}
         title="Konfirmasi Pengajuan Reimbursement"
-        description={`Bukti akan diunggah ke Google Drive dan pengajuan dicatat ke Google Spreadsheet untuk ditinjau oleh ${admin1Name} dan ${admin2Name}.`}
+        description="Pastikan rincian pengeluaran, rekening pencairan, dan bukti pembayaran sudah benar sebelum dikirim."
         details={[
           { label: 'Tanggal Pengeluaran', value: expenseDate },
           { label: 'Kategori', value: category },

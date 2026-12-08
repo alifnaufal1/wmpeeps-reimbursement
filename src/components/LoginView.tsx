@@ -1,5 +1,4 @@
 import React from 'react';
-import { FileCheck2, LockKeyhole, ShieldCheck } from 'lucide-react';
 
 interface LoginViewProps {
   onLogin: () => void;
@@ -18,62 +17,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
     <div className="min-h-screen bg-[#ffffff] text-[#272422] flex flex-col lg:flex-row">
       {/* Left Brand Anchor Column */}
       <div className="lg:w-[46%] bg-[#0a172e] text-white px-8 py-12 lg:px-14 lg:py-16 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-6">
-            <span className="font-display text-2xl font-bold tracking-tight text-white">
-              People Space
-            </span>
-            <span className="text-xs font-medium text-[#fde7c2]">
-              Portal Reimbursement & Overtime
-            </span>
-          </div>
-
-          <div className="mt-12 lg:mt-16 max-w-md">
-            <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
-              Pengajuan dan Persetujuan Reimbursement Terpusat
-            </h1>
-          </div>
+        <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-6">
+          <span className="font-display text-2xl font-bold tracking-tight text-white">
+            People Space
+          </span>
+          <span className="text-xs font-medium text-[#fde7c2]">
+            Portal Reimbursement & Overtime
+          </span>
         </div>
 
-        <div className="mt-12 space-y-5 border-t border-white/15 pt-8">
-          <div className="flex items-start gap-3.5">
-            <FileCheck2 className="h-5 w-5 shrink-0 text-[#ef8423] mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-white">
-                01. Unggah Bukti & Rincian Klaim
-              </p>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Isi alasan, nominal, kategori, tanggal pengeluaran, dan lampirkan foto
-                struk atau dokumen PDF.
-              </p>
-            </div>
-          </div>
+        <div className="my-12 lg:my-auto max-w-md">
+          <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
+            Pengajuan dan Persetujuan Reimbursement Terpusat
+          </h1>
+        </div>
 
-          <div className="flex items-start gap-3.5">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-[#ef8423] mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-white">
-                02. Tinjauan & Persetujuan Admin
-              </p>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Setiap pengajuan ditinjau melalui portal dengan keputusan akhir oleh
-                Admin 1 (Mbak Mia) dan riwayat tersimpan rapi di Spreadsheet.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3.5">
-            <LockKeyhole className="h-5 w-5 shrink-0 text-[#ef8423] mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-white">
-                03. Isolasi Ketat Riwayat Karyawan
-              </p>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Karyawan tidak perlu akses ke file Spreadsheet induk dan hanya dapat
-                mengakses riwayat pengajuan miliknya sendiri.
-              </p>
-            </div>
-          </div>
+        <div className="border-t border-white/15 pt-5 text-xs text-slate-400">
+          WM Peeps · Internal Portal
         </div>
       </div>
 

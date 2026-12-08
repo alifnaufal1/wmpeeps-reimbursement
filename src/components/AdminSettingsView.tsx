@@ -28,6 +28,7 @@ import { buildAppsScriptCode } from '../utils/appsScriptTemplate';
 import { ConfirmModal } from './ConfirmModal';
 import { PaginationBar } from './PaginationBar';
 import { SearchableSelect } from './SearchableSelect';
+import { SegmentedTabs } from './SegmentedTabs';
 
 interface AdminSettingsViewProps {
   config: AppConfig;
@@ -74,6 +75,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     config.overtimeDriveFolderId || ''
   );
   const [appsScriptUrl, setAppsScriptUrl] = useState(config.appsScriptUrl || '');
+  const [overtimeUmpJakarta, setOvertimeUmpJakarta] = useState(
+    String(config.overtimeUmpJakarta ?? 5729876)
+  );
+  const [overtimePayPercent, setOvertimePayPercent] = useState(
+    String(config.overtimePayPercent ?? 70)
+  );
 
   // Single user add state matching HR columns
   const [newFullName, setNewFullName] = useState('');
@@ -106,6 +113,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setDriveFolderId(config.driveFolderId || '');
     setOvertimeDriveFolderId(config.overtimeDriveFolderId || '');
     setAppsScriptUrl(config.appsScriptUrl || '');
+    setOvertimeUmpJakarta(String(config.overtimeUmpJakarta ?? 5729876));
+    setOvertimePayPercent(String(config.overtimePayPercent ?? 70));
   }, [config]);
 
   useEffect(() => {
@@ -328,6 +337,10 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         driveFolderId: parseDriveFolderId(driveFolderId),
         overtimeDriveFolderId: parseDriveFolderId(overtimeDriveFolderId),
         appsScriptUrl: appsScriptUrl.trim(),
+        overtimeUmpJakarta: Number(overtimeUmpJakarta) || 5729876,
+        overtimePayPercent: Number.isFinite(Number(overtimePayPercent))
+          ? Math.max(0, Number(overtimePayPercent))
+          : 70,
       });
     } else if (actionType === 'save_users') {
       await onSaveUsers(userDrafts);
@@ -395,41 +408,20 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     <div className="space-y-6">
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('whitelist')}
-            className={`rounded px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-              activeSubTab === 'whitelist'
-                ? 'bg-[#033367] text-white'
-                : 'text-[#272422] hover:bg-white'
-            }`}
-          >
-            Data Karyawan & Whitelist ({userDrafts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('config')}
-            className={`rounded px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-              activeSubTab === 'config'
-                ? 'bg-[#033367] text-white'
-                : 'text-[#272422] hover:bg-white'
-            }`}
-          >
-            Konfigurasi Admin & Drive
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('appscript')}
-            className={`rounded px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-              activeSubTab === 'appscript'
-                ? 'bg-[#033367] text-white'
-                : 'text-[#272422] hover:bg-white'
-            }`}
-          >
-            Backend Apps Script (Kode.gs)
-          </button>
-        </div>
+        <SegmentedTabs<'whitelist' | 'config' | 'appscript'>
+          options={[
+            {
+              value: 'whitelist',
+              label: `Data Karyawan & Whitelist (${userDrafts.length})`,
+            },
+            { value: 'config', label: 'Konfigurasi Admin & Drive' },
+            { value: 'appscript', label: 'Backend Apps Script (Kode.gs)' },
+          ]}
+          value={activeSubTab}
+          onChange={setActiveSubTab}
+          ariaLabel="Sub-menu pengaturan"
+          size="md"
+        />
 
         <div className="flex items-center gap-2.5">
           <button
@@ -974,6 +966,35 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                 placeholder="https://script.google.com/macros/s/.../exec"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:border-[#ef8423] focus:outline-none"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+              <div>
+                <label className="block text-xs font-semibold text-[#0a172e] mb-1">
+                  UMP Jakarta (Basis Bayaran Overtime)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={overtimeUmpJakarta}
+                  onChange={(e) => setOvertimeUmpJakarta(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs tabular-nums focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0a172e] mb-1">
+                  Persentase Bayaran Overtime (% dari UMP)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={overtimePayPercent}
+                  onChange={(e) => setOvertimePayPercent(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs tabular-nums focus:border-[#ef8423] focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 

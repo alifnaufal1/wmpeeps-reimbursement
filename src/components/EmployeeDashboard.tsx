@@ -3,6 +3,7 @@ import { Eye, FilePlus2, Loader2, Search } from 'lucide-react';
 import { OverallStatus, ReimbursementClaim } from '../types/reimbursement';
 import { formatDateId, formatRupiah } from '../utils/formatters';
 import { PaginationBar } from './PaginationBar';
+import { SegmentedTabOption, SegmentedTabs } from './SegmentedTabs';
 import { AdminApprovalCell, OverallStatusText } from './StatusText';
 
 interface EmployeeDashboardProps {
@@ -15,7 +16,7 @@ interface EmployeeDashboardProps {
   onInspectClaim: (claim: ReimbursementClaim) => void;
 }
 
-type FilterOption = 'ALL' | OverallStatus;
+type FilterOption = 'ALL' | Exclude<OverallStatus, 'Menunggu'>;
 
 export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   claims,
@@ -77,10 +78,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     return filteredClaims.slice(start, start + pageSize);
   }, [filteredClaims, safePage, pageSize]);
 
-  const filterButtons: Array<{ value: FilterOption; label: string }> = [
+  const filterButtons: Array<SegmentedTabOption<FilterOption>> = [
     { value: 'ALL', label: 'Semua' },
-    { value: 'Menunggu', label: 'Menunggu' },
-    { value: 'Menunggu Admin 1', label: 'Menunggu Admin 1' },
+    {
+      value: 'Menunggu Admin 1',
+      label: `Finalisasi ${admin1Name}`,
+      title: `Sudah ditinjau ${admin2Name}, menunggu keputusan akhir ${admin1Name}`,
+    },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'Ditolak', label: 'Ditolak' },
   ];
@@ -143,22 +147,12 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
         )}
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
-            {filterButtons.map((btn) => (
-              <button
-                key={btn.value}
-                type="button"
-                onClick={() => setStatusFilter(btn.value)}
-                className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  statusFilter === btn.value
-                    ? 'bg-[#033367] text-white'
-                    : 'text-[#272422] hover:bg-white'
-                }`}
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs
+            options={filterButtons}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            ariaLabel="Filter status reimbursement saya"
+          />
 
           <div className="relative w-full lg:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -166,7 +160,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari ID, kategori, atau alasan..."
+              placeholder="Cari ID, kategori, atau detail..."
               className="w-full rounded-md border border-slate-300 pl-9 pr-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
             />
           </div>
@@ -221,7 +215,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
                   <th className="px-5 py-3 whitespace-nowrap">ID & Tanggal</th>
-                  <th className="px-4 py-3 whitespace-nowrap">Kategori & Alasan</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Kategori & Detail</th>
                   <th className="px-4 py-3 text-right whitespace-nowrap">Nominal</th>
                   <th className="px-4 py-3 whitespace-nowrap">
                     Admin 1 ({admin1Name})

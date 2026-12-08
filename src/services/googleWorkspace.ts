@@ -269,10 +269,7 @@ export async function submitNewOvertime(
   idToken: string,
   payload: OvertimeFormPayload
 ): Promise<string> {
-  if (!payload.file) {
-    throw new Error('Bukti pendukung overtime wajib dilampirkan.');
-  }
-  const fileBase64 = await fileToBase64(payload.file);
+  const fileBase64 = payload.file ? await fileToBase64(payload.file) : '';
   const res = await callAppsScript<{ ok: boolean; error?: string; id: string }>(
     scriptUrl,
     {
@@ -283,8 +280,10 @@ export async function submitNewOvertime(
       endTime: payload.endTime,
       reason: payload.reason.trim(),
       fileBase64,
-      fileName: payload.file.name,
-      fileMime: payload.file.type || 'application/octet-stream',
+      fileName: payload.file ? payload.file.name : '',
+      fileMime: payload.file
+        ? payload.file.type || 'application/octet-stream'
+        : '',
     }
   );
   return res.id;

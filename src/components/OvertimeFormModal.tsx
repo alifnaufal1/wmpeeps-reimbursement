@@ -105,12 +105,6 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
       );
       return;
     }
-    if (!file) {
-      setFormError(
-        'Bukti pendukung (screenshot izin lembur atau dokumentasi kerja) wajib diunggah.'
-      );
-      return;
-    }
     setFormError(null);
     setConfirmOpen(true);
   };
@@ -144,9 +138,7 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
                 Ajukan Overtime Harian
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {hasSupervisor
-                  ? `Penentu akhir: Atasan (${supervisorEmail}) · HR (${hrName}) dapat meninjau lebih awal.`
-                  : `Alur persetujuan: ditinjau oleh HR (${hrName}).`}
+                Catat tanggal, jam kerja lembur, detail pekerjaan, dan lampirkan bukti pendukung.
               </p>
             </div>
             <button
@@ -283,15 +275,15 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1.5">
-                Upload Bukti Pendukung (Screenshot Izin / Dokumentasi Lembur)
+                Upload Bukti Pendukung (Opsional)
               </label>
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-4 py-5 text-center transition-colors hover:border-[#ef8423] hover:bg-[#fde7c2]/20">
                 <Upload className="h-5 w-5 text-[#033367] mb-2" />
                 <span className="text-xs font-semibold text-[#0a172e]">
-                  {file ? file.name : 'Pilih screenshot chat izin atasan atau bukti kerja'}
+                  {file ? file.name : 'Pilih screenshot chat izin atasan atau bukti kerja (opsional)'}
                 </span>
                 <span className="text-[11px] text-slate-500 mt-1">
-                  JPG, PNG, WebP, PDF, atau DOC/DOCX — Wajib dilampirkan (Maks. 8 MB)
+                  JPG, PNG, WebP, PDF, atau DOC/DOCX — Opsional (Maks. 8 MB)
                 </span>
                 <input
                   type="file"
@@ -359,11 +351,7 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
       <ConfirmModal
         open={confirmOpen}
         title="Konfirmasi Pengajuan Overtime"
-        description={
-          hasSupervisor
-            ? `Bukti akan diunggah ke Google Drive dan pengajuan langsung selesai setelah disetujui Atasan (${supervisorEmail}). Jika HR (${hrName}) menyetujui lebih dulu, pengajuan tetap menunggu persetujuan Atasan.`
-            : `Bukti akan diunggah ke Google Drive dan pengajuan dikirim ke HR (${hrName}) untuk persetujuan.`
-        }
+        description="Pastikan tanggal, jam lembur, detail pekerjaan, dan bukti pendukung sudah sesuai sebelum dikirim."
         details={[
           { label: 'Tanggal Overtime', value: overtimeDate },
           { label: 'Jam Lembur', value: `${startTime} – ${endTime}` },
@@ -371,7 +359,7 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
             label: 'Total Durasi',
             value: `${formatDurationId(duration.minutes)} (${formatHoursDecimal(duration.minutes)})`,
           },
-          { label: 'File Bukti', value: file?.name || '-' },
+          { label: 'File Bukti', value: file?.name || 'Tidak ada lampiran' },
         ]}
         confirmLabel="Ya, Kirim Overtime"
         isLoading={isSubmitting}

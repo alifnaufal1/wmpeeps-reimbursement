@@ -15,10 +15,12 @@ import {
   WhitelistUser,
 } from '../types/reimbursement';
 import {
+  computeOvertimePay,
   formatDateId,
   formatDateTimeId,
   formatDurationId,
   formatHoursDecimal,
+  formatRupiah,
 } from '../utils/formatters';
 import { downloadOvertimePdf } from '../utils/pdfExport';
 import { ConfirmModal } from './ConfirmModal';
@@ -74,7 +76,11 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     setNoteError(null);
     setPendingDecision(null);
 
-    if (!overtime?.id || !scriptUrl) {
+    if (
+      !overtime?.id ||
+      !scriptUrl ||
+      (!overtime.evidenceFileId && !overtime.evidenceUrl)
+    ) {
       setPreviewUrl(null);
       return;
     }
@@ -285,6 +291,16 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
               <div className="space-y-3 border-t border-slate-200 pt-4 text-xs">
                 <div className="flex justify-between gap-4">
+                  <span className="text-slate-500">Estimasi Bayaran</span>
+                  <span className="font-mono font-bold text-[#033367] tabular-nums text-right">
+                    {formatRupiah(
+                      typeof overtime.totalBayaran === 'number'
+                        ? overtime.totalBayaran
+                        : computeOvertimePay(overtime.durationHours)
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
                   <span className="text-slate-500">Karyawan</span>
                   <span className="font-semibold text-[#0a172e] text-right">
                     {employeeProfile?.fullName || overtime.employeeName}
@@ -327,7 +343,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
               <div className="space-y-1.5 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
-                  Alasan & Detail Pekerjaan
+                  Detail Overtime
                 </p>
                 <p className="text-sm leading-relaxed text-[#272422] whitespace-pre-wrap">
                   {overtime.reason}
@@ -337,7 +353,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
               {/* 2-Stage Approval Status */}
               <div className="space-y-3 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
-                  Status Persetujuan (Atasan Penentu Akhir)
+                  Status Persetujuan
                 </p>
 
                 <div className="space-y-2.5">
@@ -366,7 +382,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        2. HR ({hrName}) · Tinjauan Awal
+                        2. HR ({hrName})
                       </span>
                       <AdminApprovalCell
                         status={overtime.statusHr}
@@ -387,29 +403,12 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                 </div>
               </div>
 
-              {hasSup &&
-                !isFinalized &&
-                overtime.statusSupervisor === 'PENDING' &&
-                overtime.statusHr !== 'PENDING' && (
-                  <div className="rounded-md bg-[#fde7c2] px-3.5 py-2.5 text-xs text-[#272422] leading-relaxed">
-                    HR sudah memberikan tinjauan awal, namun pengajuan ini masih{' '}
-                    <strong>Menunggu Atasan Langsung</strong> (
-                    {supervisorName || effectiveSupEmail}) agar beres.
-                  </div>
-                )}
-
               {/* Action Panel */}
               {activeActorType && (
                 <div className="space-y-3 border-t border-slate-200 pt-4">
                   <p className="text-xs font-semibold text-[#0a172e]">
                     Tindakan Anda ({activeActorLabel})
                   </p>
-                  {activeActorType === 'hr' && hasSup && (
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Jika Anda menyetujui lebih dulu sebagai HR, pengajuan tetap{' '}
-                      <strong>Menunggu Atasan</strong> hingga Atasan Langsung menyetujui agar beres.
-                    </p>
-                  )}
 
                   {rejectMode && (
                     <div className="space-y-2 rounded-md bg-[#fde7c2] p-3">
@@ -485,7 +484,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                     Lampiran Bukti Overtime
                   </p>
                   <p className="truncate text-xs text-slate-500">
-                    {overtime.evidenceName}
+                    {overtime.evidenceName || 'Tidak ada lampiran'}
                   </p>
                 </div>
                 {overtime.evidenceUrl && (
@@ -524,11 +523,13 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                     <FileText className="mx-auto h-10 w-10 text-[#033367]" />
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-[#0a172e]">
-                        {overtime.evidenceName}
+                        {overtime.evidenceName || 'Tidak ada lampiran bukti'}
                       </p>
                       <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                        {previewError ||
-                          'Format dokumen ini dapat dibuka langsung melalui Google Drive.'}
+                        {!overtime.evidenceFileId && !overtime.evidenceUrl
+                          ? 'Pengajuan overtime ini dikirim tanpa lampiran bukti.'
+                          : previewError ||
+                            'Format dokumen ini dapat dibuka langsung melalui Google Drive.'}
                       </p>
                     </div>
                     {overtime.evidenceUrl && (
@@ -560,9 +561,9 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         description={
           pendingDecision === 'APPROVED'
             ? activeActorType === 'supervisor'
-              ? 'Anda akan menyetujui overtime ini sebagai Atasan Langsung. Status pengajuan langsung menjadi Disetujui (beres tanpa menunggu HR).'
+              ? 'Anda akan menyetujui overtime ini sebagai Atasan Langsung. Status akhir pengajuan menjadi Disetujui.'
               : hasSup
-              ? `Anda akan menyetujui overtime ini lebih awal sebagai HR. Status tetap Menunggu Atasan (${supervisorName || effectiveSupEmail}) agar benar-benar beres.`
+              ? `Anda akan menyetujui overtime ini lebih awal sebagai HR. Keputusan akhir tetap menunggu Atasan Langsung (${supervisorName || effectiveSupEmail}).`
               : 'Anda akan menyetujui overtime ini sebagai HR. Status akhir pengajuan menjadi Disetujui.'
             : activeActorType === 'hr' && hasSup
             ? `Anda akan mencatat penolakan HR terlebih dahulu. Keputusan akhir tetap berada di Atasan Langsung (${supervisorName || effectiveSupEmail}).`

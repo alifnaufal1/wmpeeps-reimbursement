@@ -130,6 +130,20 @@ export function formatHoursDecimal(minutes: number): string {
   return `${hrs} jam`;
 }
 
+export const DEFAULT_OVERTIME_UMP_JAKARTA = 5729876;
+export const DEFAULT_OVERTIME_PAY_PERCENT = 70;
+
+export function computeOvertimePay(
+  durationHours: number,
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
+  payPercent = DEFAULT_OVERTIME_PAY_PERCENT
+): number {
+  const hrs = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
+  const ump = Number.isFinite(umpJakarta) && umpJakarta > 0 ? umpJakarta : DEFAULT_OVERTIME_UMP_JAKARTA;
+  const pct = Number.isFinite(payPercent) && payPercent >= 0 ? payPercent : DEFAULT_OVERTIME_PAY_PERCENT;
+  return Math.round(hrs * ump * (pct / 100));
+}
+
 export function approvalLabelId(status: ApprovalStatus): string {
   switch (status) {
     case 'APPROVED':
@@ -173,7 +187,7 @@ export function exportClaimsToCsv(
     'Nominal (IDR)',
     'Nama Bank',
     'No. Rekening',
-    'Alasan Reimbursement',
+    'Detail Reimbursement',
     `Status Admin 1 (${admin1Name})`,
     'Catatan Admin 1',
     `Status Admin 2 (${admin2Name})`,
@@ -245,7 +259,8 @@ export function exportOvertimesToCsv(
     'Jam Selesai',
     'Durasi (Menit)',
     'Total Jam',
-    'Alasan / Pekerjaan',
+    'Total Bayaran (IDR)',
+    'Detail Overtime',
     'Email Atasan',
     'Status Atasan',
     'Catatan Atasan',
@@ -257,6 +272,10 @@ export function exportOvertimesToCsv(
 
   const rows = overtimes.map((o) => {
     const profile = userMap.get(o.employeeEmail.toLowerCase());
+    const totalPay =
+      typeof o.totalBayaran === 'number' && Number.isFinite(o.totalBayaran)
+        ? o.totalBayaran
+        : computeOvertimePay(o.durationHours);
     return [
       o.id,
       o.createdAt,
@@ -270,6 +289,7 @@ export function exportOvertimesToCsv(
       o.endTime,
       o.durationMinutes,
       o.durationHours.toFixed(2),
+      totalPay,
       o.reason,
       o.supervisorEmail,
       o.statusSupervisor,

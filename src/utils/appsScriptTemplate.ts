@@ -39,14 +39,16 @@ const APP_DEFAULTS = {
   ADMIN_2_DEFAULT_NAME: 'Mas Akbar',
   ADMIN_2_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('ADMIN_2_EMAIL') ||
-    'vincentyohanes7@gmail.com',
+    'finance@wmcenter.id',
   HR_OVERTIME_DEFAULT_NAME: 'HR Overtime',
   HR_OVERTIME_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('HR_OVERTIME_EMAIL') ||
-    'reimbursement.wmpeeps@gmail.com',
+    'hr@wmcenter.id',
   SUPER_ADMIN_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('SUPER_ADMIN_EMAIL') ||
     'reimbursement.wmpeeps@gmail.com',
+  OVERTIME_UMP_JAKARTA: 5729876,
+  OVERTIME_PAY_PERCENT: 70,
 };
 
 const REIMBURSEMENT_HEADERS = [
@@ -99,6 +101,7 @@ const OVERTIME_HEADERS = [
   'hr_note',
   'hr_acted_at',
   'overall_status',
+  'total_bayaran',
 ];
 
 // Menyesuaikan kolom spreadsheet HR + kolom opsional Role, Active & Supervisor Email
@@ -166,6 +169,7 @@ const OVT_COL = {
   HR_NOTE: 21,
   HR_ACTED_AT: 22,
   OVERALL_STATUS: 23,
+  TOTAL_BAYARAN: 24,
 };
 
 function onOpen() {
@@ -220,6 +224,17 @@ function setupSpreadsheet() {
     cfg.hr_overtime_email || APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL
   );
 
+  upsertConfigKey_(
+    ss,
+    'overtime_ump_jakarta',
+    cfg.overtime_ump_jakarta || String(APP_DEFAULTS.OVERTIME_UMP_JAKARTA)
+  );
+  upsertConfigKey_(
+    ss,
+    'overtime_pay_percent',
+    cfg.overtime_pay_percent || String(APP_DEFAULTS.OVERTIME_PAY_PERCENT)
+  );
+
   upsertConfigKey_(ss, 'spreadsheet_id', ss.getId());
   seedInitialUsers_(ss);
   formatReimbursementSheet();
@@ -241,6 +256,7 @@ function formatReimbursementSheet() {
     const lastOvtRow = ovtSheet.getLastRow();
     if (lastOvtRow > 1) {
       ovtSheet.getRange(2, OVT_COL.DURATION_HOURS, lastOvtRow - 1, 1).setNumberFormat('0.00');
+      ovtSheet.getRange(2, OVT_COL.TOTAL_BAYARAN, lastOvtRow - 1, 1).setNumberFormat('"Rp "#,##0');
     }
   }
 }
@@ -408,6 +424,11 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
     superAdminEmail: !canManageAdminSettings
       ? ''
       : (cfg.super_admin_email || APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL).toLowerCase(),
+    overtimeUmpJakarta: Number(cfg.overtime_ump_jakarta || APP_DEFAULTS.OVERTIME_UMP_JAKARTA) || 5729876,
+    overtimePayPercent:
+      cfg.overtime_pay_percent !== undefined && cfg.overtime_pay_percent !== '' && !isNaN(Number(cfg.overtime_pay_percent))
+        ? Number(cfg.overtime_pay_percent)
+        : APP_DEFAULTS.OVERTIME_PAY_PERCENT,
   };
 
   if (resolvedRole === 'unregistered') {
@@ -427,7 +448,7 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
   }
 
   const allClaims = readClaims_(ss);
-  const allOvertimes = readOvertimes_(ss);
+  const allOvertimes = readOvertimes_(ss, cfg);
 
   const supervisedEmailMap = {};
   supervisedUsers.forEach(function (u) {
@@ -502,7 +523,7 @@ function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
   const amount = Number(payload.amount) || 0;
   const reason = String(payload.reason || '').trim();
   const expenseDate = String(payload.expenseDate || '').trim();
-  const category = String(payload.category || 'Lainnya').trim();
+  const category = String(payload.category || 'Operation Bisnis').trim();
   const bankName = String(payload.bankName || '').trim();
   const bankAccountNumber = String(payload.bankAccountNumber || '').trim();
 
@@ -624,7 +645,7 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
     ownerEmail,
     existing[COL.EMPLOYEE_NAME - 1],
     String(payload.expenseDate || ''),
-    String(payload.category || 'Lainnya'),
+    String(payload.category || 'Operation Bisnis'),
     Number(payload.amount) || 0,
     String(payload.reason || '').trim(),
     receiptFileId,
@@ -759,6 +780,22 @@ function computeOvertimeDurationServer_(startTime, endTime) {
   };
 }
 
+function computeOvertimePayServer_(durationHours, cfg) {
+  const ump =
+    Number((cfg && cfg.overtime_ump_jakarta) || APP_DEFAULTS.OVERTIME_UMP_JAKARTA) ||
+    5729876;
+  const hasCustomPct =
+    cfg &&
+    cfg.overtime_pay_percent !== undefined &&
+    cfg.overtime_pay_percent !== '' &&
+    !isNaN(Number(cfg.overtime_pay_percent));
+  const pct = hasCustomPct
+    ? Math.max(0, Number(cfg.overtime_pay_percent))
+    : APP_DEFAULTS.OVERTIME_PAY_PERCENT;
+  const hrs = Number(durationHours) || 0;
+  return Math.round(hrs * ump * (pct / 100));
+}
+
 function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
   const overtimeDate = String(payload.overtimeDate || '').trim();
   const startTime = String(payload.startTime || '').trim();
@@ -769,18 +806,23 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
   if (!reason || reason.length < 5) {
     throw new Error('Alasan / detail pekerjaan overtime wajib diisi minimal 5 karakter.');
   }
-  if (!payload.fileBase64) {
-    throw new Error('Bukti pendukung izin lembur wajib dilampirkan.');
-  }
-
   const dur = computeOvertimeDurationServer_(startTime, endTime);
-  const folderId = cfg.overtime_drive_folder_id || cfg.drive_folder_id || '';
-  const uploaded = uploadBase64ToDrive_(
-    folderId,
-    payload.fileBase64,
-    payload.fileName || 'bukti-overtime',
-    payload.fileMime || 'application/octet-stream'
-  );
+  const totalBayaran = computeOvertimePayServer_(dur.hours, cfg);
+  var uploaded = {
+    fileId: '',
+    webViewLink: '',
+    fileName: '',
+    mimeType: '',
+  };
+  if (payload.fileBase64) {
+    const folderId = cfg.overtime_drive_folder_id || cfg.drive_folder_id || '';
+    uploaded = uploadBase64ToDrive_(
+      folderId,
+      payload.fileBase64,
+      payload.fileName || 'bukti-overtime',
+      payload.fileMime || 'application/octet-stream'
+    );
+  }
 
   const profile = users.find(function (u) {
     return u.email === authUser.email;
@@ -808,7 +850,8 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
   sheet.getRange(targetRow, OVT_COL.OVERTIME_DATE).setNumberFormat('@');
   sheet.getRange(targetRow, OVT_COL.START_TIME, 1, 2).setNumberFormat('@');
   sheet.getRange(targetRow, OVT_COL.DURATION_HOURS).setNumberFormat('0.00');
-  sheet.getRange(targetRow, 1, 1, 23).setValues([[
+  sheet.getRange(targetRow, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
+  sheet.getRange(targetRow, 1, 1, 24).setValues([[
     overtimeId,
     nowIso,
     nowIso,
@@ -832,6 +875,7 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     '',
     '',
     initialOverall,
+    totalBayaran,
   ]]);
 
   const hrEmail = String(cfg.hr_overtime_email || cfg.admin_1_email || '').trim();
@@ -1090,6 +1134,24 @@ function handleSaveConfig_(ss, nextCfg, resolvedRole) {
         .trim(),
     ],
     ['super_admin_email', nextSuperAdminEmail],
+    [
+      'overtime_ump_jakarta',
+      String(
+        Number(nextCfg.overtimeUmpJakarta) ||
+          Number(existing.overtime_ump_jakarta) ||
+          APP_DEFAULTS.OVERTIME_UMP_JAKARTA
+      ),
+    ],
+    [
+      'overtime_pay_percent',
+      String(
+        nextCfg.overtimePayPercent !== undefined && nextCfg.overtimePayPercent !== '' && !isNaN(Number(nextCfg.overtimePayPercent))
+          ? Math.max(0, Number(nextCfg.overtimePayPercent))
+          : existing.overtime_pay_percent !== undefined && existing.overtime_pay_percent !== ''
+          ? Number(existing.overtime_pay_percent)
+          : APP_DEFAULTS.OVERTIME_PAY_PERCENT
+      ),
+    ],
   ];
 
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_CONFIG);
@@ -1263,6 +1325,10 @@ function readConfigMap_(ss) {
   if (!map.hr_overtime_email) map.hr_overtime_email = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL;
   if (!map.hr_overtime_name) map.hr_overtime_name = APP_DEFAULTS.HR_OVERTIME_DEFAULT_NAME;
   if (!map.super_admin_email) map.super_admin_email = APP_DEFAULTS.SUPER_ADMIN_DEFAULT_EMAIL;
+  if (!map.overtime_ump_jakarta) map.overtime_ump_jakarta = String(APP_DEFAULTS.OVERTIME_UMP_JAKARTA);
+  if (map.overtime_pay_percent === undefined || map.overtime_pay_percent === '') {
+    map.overtime_pay_percent = String(APP_DEFAULTS.OVERTIME_PAY_PERCENT);
+  }
   return map;
 }
 
@@ -1369,7 +1435,7 @@ function readClaims_(ss) {
       employeeEmail: String(r[COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim(),
       employeeName: String(r[COL.EMPLOYEE_NAME - 1] || '').trim(),
       expenseDate: formatExpenseDate_(r[COL.EXPENSE_DATE - 1]),
-      category: String(r[COL.CATEGORY - 1] || 'Lainnya'),
+      category: String(r[COL.CATEGORY - 1] || 'Operation Bisnis'),
       amount: Number(r[COL.AMOUNT - 1]) || 0,
       reason: String(r[COL.REASON - 1] || ''),
       receiptFileId: String(r[COL.RECEIPT_FILE_ID - 1] || ''),
@@ -1391,10 +1457,10 @@ function readClaims_(ss) {
   return list.reverse();
 }
 
-function readOvertimes_(ss) {
+function readOvertimes_(ss, cfg) {
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const colCount = Math.max(sheet.getLastColumn(), 23);
+  const colCount = Math.max(sheet.getLastColumn(), 24);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
   const list = [];
   rows.forEach(function (r, idx) {
@@ -1407,6 +1473,11 @@ function readOvertimes_(ss) {
     const durationMinutes = Number(r[OVT_COL.DURATION_MINUTES - 1]) || 0;
     const durationHours =
       Number(r[OVT_COL.DURATION_HOURS - 1]) || Number((durationMinutes / 60).toFixed(2));
+    const rawPayCell = r[OVT_COL.TOTAL_BAYARAN - 1];
+    const totalBayaran =
+      rawPayCell !== '' && rawPayCell !== undefined && rawPayCell !== null && !isNaN(Number(rawPayCell))
+        ? Number(rawPayCell)
+        : computeOvertimePayServer_(durationHours, cfg || {});
 
     const empEmailRow = String(r[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
     const rawSupEmailRow = String(r[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
@@ -1429,7 +1500,12 @@ function readOvertimes_(ss) {
       reason: String(r[OVT_COL.REASON - 1] || ''),
       evidenceFileId: String(r[OVT_COL.EVIDENCE_FILE_ID - 1] || ''),
       evidenceUrl: String(r[OVT_COL.EVIDENCE_URL - 1] || ''),
-      evidenceName: String(r[OVT_COL.EVIDENCE_NAME - 1] || 'Bukti'),
+      evidenceName: String(
+        r[OVT_COL.EVIDENCE_NAME - 1] ||
+          (r[OVT_COL.EVIDENCE_FILE_ID - 1] || r[OVT_COL.EVIDENCE_URL - 1]
+            ? 'Bukti'
+            : '')
+      ),
       evidenceMime: String(r[OVT_COL.EVIDENCE_MIME - 1] || ''),
       statusSupervisor: normSup,
       supervisorNote: String(r[OVT_COL.SUPERVISOR_NOTE - 1] || ''),
@@ -1442,6 +1518,7 @@ function readOvertimes_(ss) {
         normHr,
         effectiveSupEmailRow
       ),
+      totalBayaran: totalBayaran,
     });
   });
   return list.reverse();
