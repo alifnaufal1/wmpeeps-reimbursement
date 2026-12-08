@@ -11,6 +11,7 @@ import { ConfirmModal } from './ConfirmModal';
 interface OvertimeFormModalProps {
   open: boolean;
   currentUserProfile: WhitelistUser | null;
+  hasOvertimeApprover?: boolean;
   isSubmitting: boolean;
   onClose: () => void;
   onSubmit: (payload: OvertimeFormPayload) => Promise<void>;
@@ -19,6 +20,7 @@ interface OvertimeFormModalProps {
 export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
   open,
   currentUserProfile,
+  hasOvertimeApprover = false,
   isSubmitting,
   onClose,
   onSubmit,
@@ -67,11 +69,13 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
   if (!open) return null;
 
   const supervisorEmail = (currentUserProfile?.supervisorEmail || '').trim();
-  const hasSupervisor = Boolean(
-    supervisorEmail &&
-      supervisorEmail.toLowerCase() !==
-        (currentUserProfile?.email || '').toLowerCase()
-  );
+  const hasSupervisor =
+    hasOvertimeApprover ||
+    Boolean(
+      supervisorEmail &&
+        supervisorEmail.toLowerCase() !==
+          (currentUserProfile?.email || '').toLowerCase()
+    );
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0] || null;

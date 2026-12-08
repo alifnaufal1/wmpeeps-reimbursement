@@ -138,6 +138,7 @@ export interface WorkspaceBundle {
   resolvedRole: ResolvedSessionRole;
   isSupervisor: boolean;
   isHrOvertime: boolean;
+  hasOvertimeApprover?: boolean;
   currentUserProfile: WhitelistUser | null;
 }
 

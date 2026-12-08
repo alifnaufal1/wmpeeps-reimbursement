@@ -325,7 +325,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        Admin 2 ({admin2Name})
+                        Admin 2 ({admin2Name}) · Opsional
                       </span>
                       <AdminApprovalCell
                         status={claim.statusAdmin2}
@@ -350,8 +350,15 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               {activeAdminSlot && (
                 <div className="space-y-3 border-t border-slate-200 pt-4">
                   <p className="text-xs font-semibold text-[#0a172e]">
-                    Tindakan Anda ({activeAdminName})
+                    Tindakan Anda ({activeAdminName}
+                    {activeAdminSlot === 'admin_2' ? ' · Opsional' : ''})
                   </p>
+
+                  {activeAdminSlot === 'admin_2' && !isFinalizedByAdmin1 && (
+                    <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
+                      Tinjauan Admin 2 bersifat <strong>opsional</strong> (bukan keputusan akhir). Keputusan akhir pencairan tetap ditentukan oleh Finance ({admin1Name}).
+                    </div>
+                  )}
 
                   {activeAdminSlot === 'admin_2' && isFinalizedByAdmin1 ? (
                     <div className="rounded-md bg-[#fde7c2] px-3.5 py-2.5 text-xs text-[#272422] leading-relaxed">

@@ -33,11 +33,11 @@ const APP_DEFAULTS = {
   SHEET_CONFIG: 'Config',
   DEFAULT_FOLDER_NAME: 'People Space - Bukti Reimbursement',
   DEFAULT_OVERTIME_FOLDER_NAME: 'People Space - Bukti Overtime',
-  ADMIN_1_DEFAULT_NAME: 'Mbak Mia',
+  ADMIN_1_DEFAULT_NAME: 'Tim Finance',
   ADMIN_1_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('ADMIN_1_EMAIL') ||
     'naufalmenjangan@gmail.com',
-  ADMIN_2_DEFAULT_NAME: 'Mas Akbar',
+  ADMIN_2_DEFAULT_NAME: 'Mba Mia',
   ADMIN_2_DEFAULT_EMAIL:
     PropertiesService.getScriptProperties().getProperty('ADMIN_2_EMAIL') ||
     'finance@wmcenter.id',
@@ -335,7 +335,7 @@ function doPost(e) {
     }
 
     if (action === 'submitOvertime') {
-      return jsonOut_(handleSubmitOvertime_(ss, cfg, users, authUser, payload));
+      return jsonOut_(handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload));
     }
 
     if (action === 'overtimeDecision') {
@@ -382,12 +382,21 @@ function doPost(e) {
 }
 
 function isUserHrOvertime_(emailLower, cfg, resolvedRole) {
-  const hrEmail = String(cfg.hr_overtime_email || cfg.admin_1_email || '').toLowerCase().trim();
+  if (resolvedRole === 'admin_1' || resolvedRole === 'admin_2') return false;
+  const hrEmail = String(cfg.hr_overtime_email || '').toLowerCase().trim();
   return (
-    resolvedRole === 'admin_1' ||
     resolvedRole === 'hr_overtime' ||
     (Boolean(hrEmail) && emailLower === hrEmail)
   );
+}
+
+function getDefaultAdmin2Email_(cfg, users) {
+  const cfgEmail = String((cfg && cfg.admin_2_email) || '').toLowerCase().trim();
+  if (cfgEmail && cfgEmail.indexOf('@') !== -1) return cfgEmail;
+  const found = (users || []).find(function (u) {
+    return u.active && u.role === 'admin_2' && u.email && u.email.indexOf('@') !== -1;
+  });
+  return found ? found.email : '';
 }
 
 function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
@@ -396,7 +405,9 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
       return u.email === authUser.email && u.active;
     }) || null;
 
-  const isHrOvertime = isUserHrOvertime_(authUser.email, cfg, resolvedRole);
+  const isFinanceOnly = resolvedRole === 'admin_1';
+  const isSoleOvertimeApprover = resolvedRole === 'admin_2';
+  const isHrOvertime = !isFinanceOnly && isUserHrOvertime_(authUser.email, cfg, resolvedRole);
   const canViewReimbursementAdmin =
     resolvedRole === 'super_admin' ||
     resolvedRole === 'admin_1' ||
@@ -404,10 +415,19 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
     resolvedRole === 'setup_owner';
   const canManageAdminSettings = canViewReimbursementAdmin || isHrOvertime;
 
-  const supervisedUsers = users.filter(function (u) {
-    return u.active && u.supervisorEmail === authUser.email;
-  });
-  const isSupervisor = supervisedUsers.length > 0;
+  const supervisedUsers = isFinanceOnly
+    ? []
+    : users.filter(function (u) {
+        return u.active && u.supervisorEmail === authUser.email;
+      });
+  const isSupervisor = !isFinanceOnly && (isSoleOvertimeApprover || supervisedUsers.length > 0);
+  const defaultAdmin2Email = getDefaultAdmin2Email_(cfg, users);
+  const hasOvertimeApprover = Boolean(
+    (defaultAdmin2Email && defaultAdmin2Email !== authUser.email) ||
+      (matchedUser &&
+        matchedUser.supervisorEmail &&
+        matchedUser.supervisorEmail !== authUser.email)
+  );
 
   const baseConfig = {
     spreadsheetId: ss.getId(),
@@ -420,9 +440,9 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
     admin2Name: cfg.admin_2_name || APP_DEFAULTS.ADMIN_2_DEFAULT_NAME,
     hrOvertimeEmail: !canManageAdminSettings
       ? ''
-      : (cfg.hr_overtime_email || cfg.admin_1_email || '').toLowerCase(),
+      : (cfg.hr_overtime_email || '').toLowerCase(),
     hrOvertimeName:
-      cfg.hr_overtime_name || cfg.admin_1_name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME,
+      cfg.hr_overtime_name || APP_DEFAULTS.HR_OVERTIME_DEFAULT_NAME,
     appsScriptUrl: cfg.apps_script_url || '',
     ownerEmail: !canManageAdminSettings ? '' : (cfg.owner_email || '').toLowerCase(),
     superAdminEmail: !canManageAdminSettings
@@ -446,13 +466,14 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
         resolvedRole: 'unregistered',
         isSupervisor: false,
         isHrOvertime: false,
+        hasOvertimeApprover: false,
         currentUserProfile: null,
       },
     };
   }
 
   const allClaims = readClaims_(ss);
-  const allOvertimes = readOvertimes_(ss, cfg);
+  const allOvertimes = isFinanceOnly ? [] : readOvertimes_(ss, cfg);
 
   const supervisedEmailMap = {};
   supervisedUsers.forEach(function (u) {
@@ -477,15 +498,18 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
           : allClaims.filter(function (c) {
               return c.employeeEmail === authUser.email;
             }),
-        overtimes:
-          isHrOvertime ||
-          resolvedRole === 'super_admin' ||
-          resolvedRole === 'setup_owner'
-            ? allOvertimes
-            : ownAndSupervisedOvertimes,
+        overtimes: isFinanceOnly
+          ? []
+          : isSoleOvertimeApprover ||
+            isHrOvertime ||
+            resolvedRole === 'super_admin' ||
+            resolvedRole === 'setup_owner'
+          ? allOvertimes
+          : ownAndSupervisedOvertimes,
         resolvedRole: resolvedRole,
         isSupervisor: isSupervisor,
         isHrOvertime: isHrOvertime,
+        hasOvertimeApprover: hasOvertimeApprover,
         currentUserProfile: matchedUser,
       },
     };
@@ -518,6 +542,7 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
       resolvedRole: 'karyawan',
       isSupervisor: isSupervisor,
       isHrOvertime: false,
+      hasOvertimeApprover: hasOvertimeApprover,
       currentUserProfile: matchedUser,
     },
   };
@@ -809,7 +834,11 @@ function computeOvertimePayServer_(durationHours, cfg) {
   return Math.round((ump / 173) * hrs);
 }
 
-function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
+function handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload) {
+  if (resolvedRole === 'admin_1') {
+    throw new Error('Akun Finance hanya memiliki akses Reimbursement dan tidak memiliki akses Overtime.');
+  }
+
   const overtimeDate = String(payload.overtimeDate || '').trim();
   const startTime = String(payload.startTime || '').trim();
   const endTime = String(payload.endTime || '').trim();
@@ -841,17 +870,23 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     return u.email === authUser.email;
   });
   const employeeName = (profile && profile.fullName) || authUser.name || authUser.email;
-  const supervisorEmail = String((profile && profile.supervisorEmail) || '')
+  const profileSupervisorEmail = String((profile && profile.supervisorEmail) || '')
     .toLowerCase()
     .trim();
+  const admin2Email = getDefaultAdmin2Email_(cfg, users);
 
-  const hasSupervisor = Boolean(supervisorEmail && supervisorEmail !== authUser.email);
-  if (!hasSupervisor) {
+  const effectiveSupEmail =
+    admin2Email && admin2Email !== authUser.email
+      ? admin2Email
+      : profileSupervisorEmail && profileSupervisorEmail !== authUser.email
+      ? profileSupervisorEmail
+      : '';
+
+  if (!effectiveSupEmail) {
     throw new Error(
-      'Atasan langsung Anda belum ditetapkan. Hubungi Admin untuk mengatur Atasan Langsung di tab Users sebelum mengajukan overtime.'
+      'Approver overtime (Admin 2 / Atasan Langsung) belum ditetapkan. Hubungi Admin sebelum mengajukan overtime.'
     );
   }
-  const effectiveSupEmail = supervisorEmail;
   const initialStatusSup = 'PENDING';
   const initialSupNote = '';
   const nowIso = new Date().toISOString();
@@ -876,7 +911,7 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     nowIso,
     authUser.email,
     employeeName,
-    supervisorEmail,
+    effectiveSupEmail,
     overtimeDate,
     startTime,
     endTime,
@@ -898,12 +933,12 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
     dur.hours,
   ]]);
 
-  if (supervisorEmail && supervisorEmail.indexOf('@') !== -1) {
+  if (effectiveSupEmail && effectiveSupEmail.indexOf('@') !== -1) {
     try {
       MailApp.sendEmail(
-        supervisorEmail,
+        effectiveSupEmail,
         '[People Space] Pengajuan Overtime ' + overtimeId + ' — ' + employeeName,
-        'Terdapat pengajuan overtime baru yang menunggu persetujuan Anda (Atasan Langsung):\\n\\n' +
+        'Terdapat pengajuan overtime baru yang menunggu persetujuan Anda:\\n\\n' +
           '- ID Overtime: ' + overtimeId + '\\n' +
           '- Karyawan: ' + employeeName + ' (' + authUser.email + ')\\n' +
           '- Tanggal: ' + overtimeDate + '\\n' +
@@ -920,13 +955,17 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, payload) {
 }
 
 function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload) {
+  if (resolvedRole === 'admin_1') {
+    throw new Error('Akun Finance hanya memiliki akses Reimbursement dan tidak memiliki akses Overtime.');
+  }
+
   const overtimeId = String(payload.overtimeId || '').trim();
   const actorType = String(payload.actorType || '').trim().toLowerCase();
   const decision = String(payload.decision || '').trim().toUpperCase();
   const note = String(payload.note || '').trim();
 
   if (actorType !== 'supervisor') {
-    throw new Error('Persetujuan overtime hanya dilakukan oleh Atasan Langsung.');
+    throw new Error('Persetujuan overtime hanya dilakukan oleh Admin 2 / Atasan Langsung.');
   }
   if (decision !== 'APPROVED' && decision !== 'REJECTED') {
     throw new Error('Keputusan harus APPROVED atau REJECTED.');
@@ -980,7 +1019,7 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   let statusSup = String(row[OVT_COL.STATUS_SUPERVISOR - 1] || 'PENDING').toUpperCase().trim();
   const statusHr = String(row[OVT_COL.STATUS_HR - 1] || 'PENDING').toUpperCase().trim();
 
-  const rawSupEmail = rowSupEmail || currentSupEmail;
+  const rawSupEmail = rowSupEmail || currentSupEmail || (resolvedRole === 'admin_2' ? authUser.email : '');
   const effectiveSupEmail =
     rawSupEmail && rawSupEmail !== empEmail ? rawSupEmail : '';
   const isAlreadyFinal = statusSup === 'APPROVED' || statusSup === 'REJECTED';
@@ -992,13 +1031,18 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   const nowIso = new Date().toISOString();
 
   const isAllowedSup =
-    (rowSupEmail && rowSupEmail === authUser.email) ||
-    (currentSupEmail && currentSupEmail === authUser.email);
+    resolvedRole === 'admin_2' ||
+    (resolvedRole !== 'hr_overtime' &&
+      ((rowSupEmail && rowSupEmail === authUser.email) ||
+        (currentSupEmail && currentSupEmail === authUser.email)));
   if (!isAllowedSup) {
-    throw new Error('Anda bukan atasan langsung yang ditunjuk untuk pengajuan overtime ini.');
+    throw new Error('Anda bukan approver overtime yang ditunjuk untuk pengajuan ini.');
   }
   if (statusSup !== 'PENDING') {
     throw new Error('Tahap persetujuan atasan sudah selesai diputuskan.');
+  }
+  if (!rowSupEmail && effectiveSupEmail) {
+    sheet.getRange(rowNum, OVT_COL.SUPERVISOR_EMAIL).setValue(effectiveSupEmail);
   }
   statusSup = decision;
   sheet.getRange(rowNum, OVT_COL.STATUS_SUPERVISOR, 1, 3).setValues([[decision, note, nowIso]]);
@@ -1052,6 +1096,10 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
 }
 
 function handleGetOvertimeEvidencePreview_(ss, cfg, users, authUser, resolvedRole, payload) {
+  if (resolvedRole === 'admin_1') {
+    throw new Error('Akun Finance tidak memiliki akses melihat bukti overtime.');
+  }
+
   const overtimeId = String(payload.overtimeId || '').trim();
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
   const rowNum = findClaimRowById_(sheet, overtimeId);
@@ -1068,6 +1116,7 @@ function handleGetOvertimeEvidencePreview_(ss, cfg, users, authUser, resolvedRol
     .trim();
 
   const allowed =
+    resolvedRole === 'admin_2' ||
     isUserHrOvertime_(authUser.email, cfg, resolvedRole) ||
     resolvedRole === 'super_admin' ||
     resolvedRole === 'setup_owner' ||
@@ -1132,17 +1181,17 @@ function handleSaveConfig_(ss, nextCfg, resolvedRole) {
       String(nextCfg.overtimeDriveFolderId || existing.overtime_drive_folder_id || '').trim(),
     ],
     ['company_name', String(nextCfg.companyName || 'People Space').trim()],
-    ['admin_1_name', String(nextCfg.admin1Name || 'Mbak Mia').trim()],
+    ['admin_1_name', String(nextCfg.admin1Name || APP_DEFAULTS.ADMIN_1_DEFAULT_NAME).trim()],
     ['admin_1_email', String(nextCfg.admin1Email || '').toLowerCase().trim()],
-    ['admin_2_name', String(nextCfg.admin2Name || 'Mas Akbar').trim()],
+    ['admin_2_name', String(nextCfg.admin2Name || APP_DEFAULTS.ADMIN_2_DEFAULT_NAME).trim()],
     ['admin_2_email', String(nextCfg.admin2Email || '').toLowerCase().trim()],
     [
       'hr_overtime_name',
-      String(nextCfg.hrOvertimeName || nextCfg.admin1Name || 'Mbak Mia').trim(),
+      String(nextCfg.hrOvertimeName || APP_DEFAULTS.HR_OVERTIME_DEFAULT_NAME).trim(),
     ],
     [
       'hr_overtime_email',
-      String(nextCfg.hrOvertimeEmail || nextCfg.admin1Email || '').toLowerCase().trim(),
+      String(nextCfg.hrOvertimeEmail || '').toLowerCase().trim(),
     ],
     ['apps_script_url', String(nextCfg.appsScriptUrl || '').trim()],
     [
@@ -1344,8 +1393,8 @@ function seedInitialUsers_(ss) {
   const hrEmail = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL.toLowerCase().trim();
 
   const initialRows = [
-    ['Finance (Mbak Mia Dev)', 'Management', 'Finance', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
-    ['Admin 2 & Atasan (Vincent)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Pusat', 'admin_2', true, ''],
+    ['Tim Finance', 'Management', 'Finance', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
+    ['Mba Mia (Admin 2 & Atasan)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Pusat', 'admin_2', true, ''],
     ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Pusat', 'hr_overtime', true, ''],
     ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Pusat', 'karyawan', true, admin2Email],
   ];
@@ -1715,14 +1764,14 @@ function sendDailyPendingDigest() {
     MailApp.sendEmail(
       cfg.admin_1_email,
       '[People Space] ' + p1.length + ' Klaim Menunggu Persetujuan Anda',
-      'Halo ' + (cfg.admin_1_name || 'Mbak Mia') + ',\\n\\n- ' + p1.join('\\n- ')
+      'Halo ' + (cfg.admin_1_name || 'Tim Finance') + ',\\n\\n- ' + p1.join('\\n- ')
     );
   }
   if (p2.length && cfg.admin_2_email) {
     MailApp.sendEmail(
       cfg.admin_2_email,
-      '[People Space] ' + p2.length + ' Klaim Menunggu Persetujuan Anda',
-      'Halo ' + (cfg.admin_2_name || 'Mas Akbar') + ',\\n\\n- ' + p2.join('\\n- ')
+      '[People Space] ' + p2.length + ' Klaim Menunggu Tinjauan Opsional Anda',
+      'Halo ' + (cfg.admin_2_name || 'Mba Mia') + ',\\n\\n- ' + p2.join('\\n- ')
     );
   }
 }

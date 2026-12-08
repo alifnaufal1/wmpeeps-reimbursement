@@ -162,6 +162,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
   if (!overtime) return null;
 
+  const isFinanceOnly = role === 'admin_1';
   const normalizedCurrent = currentUserEmail.toLowerCase().trim();
   const effectiveSupEmail = (
     overtime.supervisorEmail ||
@@ -175,9 +176,11 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
       effectiveSupEmail !== overtime.employeeEmail.toLowerCase().trim()
   );
   const matchesSupervisor =
-    Boolean(normalizedCurrent) &&
-    hasSup &&
-    effectiveSupEmail === normalizedCurrent;
+    !isFinanceOnly &&
+    (role === 'admin_2' ||
+      (Boolean(normalizedCurrent) &&
+        hasSup &&
+        effectiveSupEmail === normalizedCurrent));
 
   const isFinalized =
     overtime.overallStatus === 'Disetujui' ||
@@ -185,6 +188,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     overtime.overallStatus === 'Ditolak HR';
 
   const canActAsSupervisor =
+    !isFinanceOnly &&
     !isFinalized &&
     matchesSupervisor &&
     overtime.statusSupervisor === 'PENDING';
@@ -193,15 +197,15 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     ? 'supervisor'
     : null;
 
-  const activeActorLabel = 'Atasan Langsung';
+  const activeActorLabel =
+    role === 'admin_2' ? 'Atasan Langsung / Admin 2' : 'Atasan Langsung';
 
   const canDownloadPdf =
-    isHrOvertime ||
-    matchesSupervisor ||
-    role === 'super_admin' ||
-    role === 'admin_1' ||
-    role === 'admin_2' ||
-    role === 'setup_owner';
+    !isFinanceOnly &&
+    (isHrOvertime ||
+      matchesSupervisor ||
+      role === 'super_admin' ||
+      role === 'setup_owner');
 
   const requestedHours =
     typeof overtime.requestedDurationHours === 'number' &&

@@ -36,6 +36,8 @@ interface OvertimeDashboardProps {
   currentUserEmail: string;
   scriptUrl: string;
   hrName: string;
+  isSoleOvertimeApprover?: boolean;
+  soleOvertimeApproverName?: string;
   overtimeUmpJakarta?: number;
   overtimePayPercent?: number;
   isLoading: boolean;
@@ -69,6 +71,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   currentUserEmail,
   scriptUrl,
   hrName,
+  isSoleOvertimeApprover = false,
+  soleOvertimeApproverName = 'Mba Mia',
   overtimeUmpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
   isLoading,
   isRefreshing = false,
@@ -108,18 +112,21 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     ) {
       return false;
     }
-    const profile = userByEmail.get(o.employeeEmail.toLowerCase());
-    const supEmail = (
-      o.supervisorEmail ||
-      profile?.supervisorEmail ||
-      ''
-    )
-      .toLowerCase()
-      .trim();
-    const hasSup = Boolean(
-      supEmail && supEmail !== o.employeeEmail.toLowerCase().trim()
-    );
     if (mode === 'supervisor') {
+      if (isSoleOvertimeApprover) {
+        return o.statusSupervisor === 'PENDING';
+      }
+      const profile = userByEmail.get(o.employeeEmail.toLowerCase());
+      const supEmail = (
+        o.supervisorEmail ||
+        profile?.supervisorEmail ||
+        ''
+      )
+        .toLowerCase()
+        .trim();
+      const hasSup = Boolean(
+        supEmail && supEmail !== o.employeeEmail.toLowerCase().trim()
+      );
       return (
         Boolean(normalizedCurrent) &&
         hasSup &&
@@ -202,7 +209,13 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       approvedSeconds,
       rejectedCount: rejected.length,
     };
-  }, [monthAndEmployeeScoped, mode, normalizedCurrent, userByEmail]);
+  }, [
+    monthAndEmployeeScoped,
+    mode,
+    normalizedCurrent,
+    userByEmail,
+    isSoleOvertimeApprover,
+  ]);
 
   const filteredOvertimes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -236,7 +249,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         Boolean(profile?.branchName.toLowerCase().includes(q))
       );
     });
-  }, [monthAndEmployeeScoped, filter, searchQuery, userByEmail, mode]);
+  }, [
+    monthAndEmployeeScoped,
+    filter,
+    searchQuery,
+    userByEmail,
+    mode,
+    isSoleOvertimeApprover,
+    normalizedCurrent,
+  ]);
 
   const getOvertimePay = (o: OvertimeRecord): number =>
     o.overallStatus === 'Disetujui' &&
@@ -346,24 +367,28 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     }
   };
 
-  const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> = [
-    ...(mode === 'supervisor'
+  const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> =
+    mode === 'supervisor'
       ? [
           {
-            value: 'NEEDS_MY_ACTION' as OvertimeFilter,
-            label: 'Perlu Tindakan Saya',
+            value: 'NEEDS_MY_ACTION',
+            label: 'Menunggu Persetujuan',
+            title: 'Menunggu persetujuan Anda sebagai Atasan / Approver Overtime',
           },
+          { value: 'ALL', label: 'Semua' },
+          { value: 'Disetujui', label: 'Disetujui' },
+          { value: 'REJECTED_ANY', label: 'Ditolak' },
         ]
-      : []),
-    { value: 'ALL', label: 'Semua' },
-    {
-      value: 'Menunggu Atasan',
-      label: 'Menunggu Atasan',
-      title: 'Menunggu keputusan Atasan Langsung',
-    },
-    { value: 'Disetujui', label: 'Disetujui' },
-    { value: 'REJECTED_ANY', label: 'Ditolak' },
-  ];
+      : [
+          { value: 'ALL', label: 'Semua' },
+          {
+            value: 'Menunggu Atasan',
+            label: 'Menunggu Atasan',
+            title: `Menunggu keputusan ${soleOvertimeApproverName}`,
+          },
+          { value: 'Disetujui', label: 'Disetujui' },
+          { value: 'REJECTED_ANY', label: 'Ditolak' },
+        ];
 
   const viewModeOptions: Array<SegmentedTabOption<'list' | 'recap'>> = [
     { value: 'list', label: 'Daftar Pengajuan' },
@@ -414,7 +439,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               }`}
             >
               <p className="text-xs font-medium text-[#272422]">
-                Antrean Atasan (Anda)
+                {isSoleOvertimeApprover
+                  ? `Menunggu Persetujuan (${soleOvertimeApproverName})`
+                  : 'Antrean Atasan (Anda)'}
               </p>
               <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#ef8423] tabular-nums">
                 {metrics.myQueueCount}
@@ -1044,6 +1071,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                             adminLabel={
                               supProfile?.fullName ||
                               overtime.supervisorEmail ||
+                              soleOvertimeApproverName ||
                               'Atasan'
                             }
                           />

@@ -148,6 +148,7 @@ function MainApp() {
         }
         setBundle(loaded);
 
+        const isFinanceOnly = loaded.resolvedRole === 'admin_1';
         const canReimburseAdmin =
           loaded.resolvedRole === 'super_admin' ||
           loaded.resolvedRole === 'admin_1' ||
@@ -159,17 +160,21 @@ function MainApp() {
             loaded.resolvedRole === 'super_admin' ||
             loaded.resolvedRole === 'setup_owner') &&
             Boolean(loaded.currentUserProfile));
-        const canSettings = canReimburseAdmin || loaded.isHrOvertime;
+        const canSettings = canReimburseAdmin || (!isFinanceOnly && loaded.isHrOvertime);
+        const canSupOvt =
+          !isFinanceOnly &&
+          (loaded.resolvedRole === 'admin_2' || loaded.isSupervisor);
         const canHrOvt =
-          loaded.isHrOvertime ||
-          loaded.resolvedRole === 'super_admin' ||
-          loaded.resolvedRole === 'setup_owner';
+          !isFinanceOnly &&
+          (loaded.isHrOvertime ||
+            loaded.resolvedRole === 'super_admin' ||
+            loaded.resolvedRole === 'setup_owner');
 
         setActiveTab((prev) => {
           const isValid =
             (prev === 'employee_history' && canPersonal) ||
             (prev === 'employee_overtime' && canPersonal) ||
-            (prev === 'supervisor_overtime' && loaded.isSupervisor) ||
+            (prev === 'supervisor_overtime' && canSupOvt) ||
             (prev === 'admin_queue' && canReimburseAdmin) ||
             (prev === 'hr_overtime' && canHrOvt) ||
             (prev === 'admin_settings' && canSettings);
@@ -454,15 +459,17 @@ function MainApp() {
     return set;
   }, [bundle?.users, currentEmailLower]);
 
-  const supervisorOvertimes = useMemo(
-    () =>
-      (bundle?.overtimes || []).filter(
-        (o) =>
-          o.supervisorEmail.toLowerCase() === currentEmailLower ||
-          subordinateEmailSet.has(o.employeeEmail.toLowerCase())
-      ),
-    [bundle?.overtimes, currentEmailLower, subordinateEmailSet]
-  );
+  const activeResolvedRole = bundle?.resolvedRole || 'karyawan';
+
+  const supervisorOvertimes = useMemo(() => {
+    if (activeResolvedRole === 'admin_1') return [];
+    if (activeResolvedRole === 'admin_2') return bundle?.overtimes || [];
+    return (bundle?.overtimes || []).filter(
+      (o) =>
+        o.supervisorEmail.toLowerCase() === currentEmailLower ||
+        subordinateEmailSet.has(o.employeeEmail.toLowerCase())
+    );
+  }, [activeResolvedRole, bundle?.overtimes, currentEmailLower, subordinateEmailSet]);
 
   const supervisorPendingCount = useMemo(
     () =>
@@ -521,8 +528,11 @@ function MainApp() {
   }
 
   const role = bundle?.resolvedRole || 'karyawan';
-  const isSupervisor = Boolean(bundle?.isSupervisor);
-  const isHrOvertime = Boolean(bundle?.isHrOvertime);
+  const isFinanceOnly = role === 'admin_1';
+  const isSoleOvertimeApprover = role === 'admin_2';
+  const isSupervisor =
+    !isFinanceOnly && (isSoleOvertimeApprover || Boolean(bundle?.isSupervisor));
+  const isHrOvertime = !isFinanceOnly && Boolean(bundle?.isHrOvertime);
   const canViewReimbursementAdmin =
     role === 'super_admin' ||
     role === 'admin_1' ||
@@ -536,17 +546,20 @@ function MainApp() {
       role === 'setup_owner') &&
       Boolean(bundle?.currentUserProfile));
   const canViewHrOvertime =
-    isHrOvertime || role === 'super_admin' || role === 'setup_owner';
+    !isFinanceOnly &&
+    (isHrOvertime || role === 'super_admin' || role === 'setup_owner');
 
-  const admin1Name = bundle?.config.admin1Name || 'Mbak Mia';
-  const admin2Name = bundle?.config.admin2Name || 'Mas Akbar';
-  const hrOvertimeName = bundle?.config.hrOvertimeName || admin1Name;
+  const admin1Name = bundle?.config.admin1Name || 'Tim Finance';
+  const admin2Name = bundle?.config.admin2Name || 'Mba Mia';
+  const hrOvertimeName = bundle?.config.hrOvertimeName || 'HR Overtime';
 
   const roleDisplayLabel =
     role === 'super_admin'
       ? 'Super Admin'
       : role === 'admin_1'
-      ? `Finance · ${admin1Name}`
+      ? /finance/i.test(admin1Name)
+        ? admin1Name
+        : `Finance · ${admin1Name}`
       : role === 'admin_2'
       ? `Admin 2 · ${admin2Name}`
       : role === 'hr_overtime'
@@ -561,7 +574,7 @@ function MainApp() {
     activeTab === 'admin_queue'
       ? 'Daftar Reimbursement'
       : activeTab === 'hr_overtime'
-      ? `Daftar Overtime HR (${hrOvertimeName})`
+      ? `Daftar Overtime (${hrOvertimeName})`
       : activeTab === 'supervisor_overtime'
       ? 'Persetujuan Overtime Tim'
       : activeTab === 'employee_overtime'
@@ -988,6 +1001,7 @@ function MainApp() {
               currentUserEmail={user.email || ''}
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
+              soleOvertimeApproverName={admin2Name}
               overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
@@ -1003,6 +1017,8 @@ function MainApp() {
               currentUserEmail={user.email || ''}
               scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
+              isSoleOvertimeApprover={isSoleOvertimeApprover}
+              soleOvertimeApproverName={admin2Name}
               overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
@@ -1109,6 +1125,7 @@ function MainApp() {
         <OvertimeFormModal
           open={overtimeFormOpen}
           currentUserProfile={bundle?.currentUserProfile || null}
+          hasOvertimeApprover={Boolean(bundle?.hasOvertimeApprover)}
           isSubmitting={isMutating}
           onClose={() => {
             setOvertimeFormOpen(false);
@@ -1139,37 +1156,39 @@ function MainApp() {
       />
 
       {/* Overtime Detail & Evidence Preview Modal */}
-      <OvertimeDetailModal
-        overtime={inspectingOvertime}
-        employeeProfile={
-          inspectingOvertime
-            ? bundle?.users.find(
-                (u) =>
-                  u.email.toLowerCase() ===
-                  inspectingOvertime.employeeEmail.toLowerCase()
-              ) || null
-            : null
-        }
-        supervisorName={
-          inspectingOvertime?.supervisorEmail
-            ? bundle?.users.find(
-                (u) =>
-                  u.email.toLowerCase() ===
-                  inspectingOvertime.supervisorEmail.toLowerCase()
-              )?.fullName || inspectingOvertime.supervisorEmail
-            : undefined
-        }
-        currentUserEmail={user.email || ''}
-        scriptUrl={scriptUrl}
-        role={role}
-        isHrOvertime={isHrOvertime}
-        hrName={hrOvertimeName}
-        overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
-        overtimePayPercent={bundle?.config.overtimePayPercent}
-        isUpdating={isMutating}
-        onClose={() => setInspectingOvertime(null)}
-        onOvertimeDecision={handleOvertimeDecision}
-      />
+      {!isFinanceOnly && (
+        <OvertimeDetailModal
+          overtime={inspectingOvertime}
+          employeeProfile={
+            inspectingOvertime
+              ? bundle?.users.find(
+                  (u) =>
+                    u.email.toLowerCase() ===
+                    inspectingOvertime.employeeEmail.toLowerCase()
+                ) || null
+              : null
+          }
+          supervisorName={
+            inspectingOvertime?.supervisorEmail
+              ? bundle?.users.find(
+                  (u) =>
+                    u.email.toLowerCase() ===
+                    inspectingOvertime.supervisorEmail.toLowerCase()
+                )?.fullName || inspectingOvertime.supervisorEmail
+              : admin2Name
+          }
+          currentUserEmail={user.email || ''}
+          scriptUrl={scriptUrl}
+          role={role}
+          isHrOvertime={isHrOvertime}
+          hrName={hrOvertimeName}
+          overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
+          overtimePayPercent={bundle?.config.overtimePayPercent}
+          isUpdating={isMutating}
+          onClose={() => setInspectingOvertime(null)}
+          onOvertimeDecision={handleOvertimeDecision}
+        />
+      )}
     </div>
   );
 }

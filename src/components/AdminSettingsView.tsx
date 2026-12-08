@@ -61,9 +61,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const [superAdminEmail, setSuperAdminEmail] = useState(
     config.superAdminEmail || 'reimbursement.wmpeeps@gmail.com'
   );
-  const [admin1Name, setAdmin1Name] = useState(config.admin1Name || 'Mbak Mia');
+  const [admin1Name, setAdmin1Name] = useState(
+    config.admin1Name || 'Tim Finance'
+  );
   const [admin1Email, setAdmin1Email] = useState(config.admin1Email || '');
-  const [admin2Name, setAdmin2Name] = useState(config.admin2Name || 'Mas Akbar');
+  const [admin2Name, setAdmin2Name] = useState(config.admin2Name || 'Mba Mia');
   const [admin2Email, setAdmin2Email] = useState(config.admin2Email || '');
   const [hrOvertimeName, setHrOvertimeName] = useState(
     config.hrOvertimeName || 'HR Overtime'
@@ -105,9 +107,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setSuperAdminEmail(
       config.superAdminEmail || 'reimbursement.wmpeeps@gmail.com'
     );
-    setAdmin1Name(config.admin1Name || 'Mbak Mia');
+    setAdmin1Name(config.admin1Name || 'Tim Finance');
     setAdmin1Email(config.admin1Email || '');
-    setAdmin2Name(config.admin2Name || 'Mas Akbar');
+    setAdmin2Name(config.admin2Name || 'Mba Mia');
     setAdmin2Email(config.admin2Email || '');
     setHrOvertimeName(config.hrOvertimeName || 'HR Overtime');
     setHrOvertimeEmail(config.hrOvertimeEmail || '');
@@ -335,9 +337,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             config.superAdminEmail ||
             'reimbursement.wmpeeps@gmail.com'
           : config.superAdminEmail,
-        admin1Name: admin1Name.trim() || 'Mbak Mia',
+        admin1Name: admin1Name.trim() || 'Tim Finance',
         admin1Email: admin1Email.trim().toLowerCase(),
-        admin2Name: admin2Name.trim() || 'Mas Akbar',
+        admin2Name: admin2Name.trim() || 'Mba Mia',
         admin2Email: admin2Email.trim().toLowerCase(),
         hrOvertimeName: hrOvertimeName.trim() || 'HR Overtime',
         hrOvertimeEmail: hrOvertimeEmail.trim().toLowerCase(),
@@ -577,11 +579,15 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                     className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs focus:border-[#ef8423] focus:outline-none"
                   >
                     <option value="karyawan">Karyawan</option>
+                    <option value="admin_1">
+                      Finance ({admin1Name}) · Khusus Reimbursement
+                    </option>
+                    <option value="admin_2">
+                      Admin 2 ({admin2Name}) · Approver Overtime & Opsional Reimb
+                    </option>
                     <option value="hr_overtime">
                       HR Overtime ({hrOvertimeName})
                     </option>
-                    <option value="admin_1">Finance ({admin1Name})</option>
-                    <option value="admin_2">Admin 2 ({admin2Name})</option>
                   </select>
                 </div>
                 <div>
@@ -786,14 +792,14 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                               className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#033367] focus:border-[#ef8423] focus:outline-none"
                             >
                               <option value="karyawan">Karyawan</option>
-                              <option value="hr_overtime">
-                                HR Overtime ({hrOvertimeName})
-                              </option>
                               <option value="admin_1">
-                                Finance ({admin1Name})
+                                Finance ({admin1Name}) · Khusus Reimbursement
                               </option>
                               <option value="admin_2">
-                                Admin 2 ({admin2Name})
+                                Admin 2 ({admin2Name}) · Approver Overtime & Opsional Reimb
+                              </option>
+                              <option value="hr_overtime">
+                                HR Overtime ({hrOvertimeName})
                               </option>
                             </select>
                           </div>
@@ -886,14 +892,14 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                               className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-[#033367] focus:border-[#ef8423] focus:outline-none"
                             >
                               <option value="karyawan">Karyawan</option>
-                              <option value="hr_overtime">
-                                HR Overtime ({hrOvertimeName})
-                              </option>
                               <option value="admin_1">
-                                Finance ({admin1Name})
+                                Finance ({admin1Name}) · Khusus Reimbursement
                               </option>
                               <option value="admin_2">
-                                Admin 2 ({admin2Name})
+                                Admin 2 ({admin2Name}) · Approver Overtime & Opsional Reimb
+                              </option>
+                              <option value="hr_overtime">
+                                HR Overtime ({hrOvertimeName})
                               </option>
                             </select>
                           </td>
@@ -947,9 +953,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               Penetapan Finance, Admin 2 & Google Drive
             </h3>
             <p className="text-xs text-slate-500">
-              Email yang ditetapkan di bawah ini otomatis memperoleh hak persetujuan untuk
-              kolom <span className="font-mono">status_admin_1</span> (Finance) dan{' '}
-              <span className="font-mono">status_admin_2</span>.
+              <span className="font-mono">Finance (status_admin_1)</span> hanya memiliki akses persetujuan akhir Reimbursement dan ditutup akses Overtime-nya.{' '}
+              <span className="font-mono">Admin 2 (status_admin_2)</span> dapat meninjau Reimbursement secara opsional (bukan keputusan akhir) dan menjadi satu-satunya approver Overtime seluruh anak magang.
             </p>
           </div>
 
@@ -967,20 +972,20 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google Finance (status_admin_1)
+                Email Google Finance (status_admin_1 · Khusus Reimbursement)
               </label>
               <input
                 type="email"
                 value={admin1Email}
                 onChange={(e) => setAdmin1Email(e.target.value)}
-                placeholder="mia@perusahaan.com"
+                placeholder="finance@perusahaan.com"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-[#ef8423] focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Nama Admin 2
+                Nama Admin 2 (Atasan Magang)
               </label>
               <input
                 type="text"
@@ -991,20 +996,20 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google Admin 2 (status_admin_2)
+                Email Google Admin 2 (Approver Overtime & Opsional Reimbursement)
               </label>
               <input
                 type="email"
                 value={admin2Email}
                 onChange={(e) => setAdmin2Email(e.target.value)}
-                placeholder="akbar@perusahaan.com"
+                placeholder="mia@perusahaan.com"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-[#ef8423] focus:outline-none"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Nama HR Overtime (Approver Tahap 2 Overtime)
+                Nama HR Overtime (Opsional — Pemantau)
               </label>
               <input
                 type="text"
@@ -1016,7 +1021,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google HR Overtime (Opsional — selain Finance & role hr_overtime)
+                Email Google HR Overtime (Opsional)
               </label>
               <input
                 type="email"
@@ -1224,7 +1229,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                 { label: `Admin 2 (${admin2Name})`, value: admin2Email || '(kosong)' },
                 {
                   label: `HR Overtime (${hrOvertimeName})`,
-                  value: hrOvertimeEmail || '(mengikuti Finance & role hr_overtime)',
+                  value: hrOvertimeEmail || '(opsional — kosong jika hanya Admin 2)',
                 },
               ]
             : [{ label: 'Total Karyawan Terdaftar', value: `${userDrafts.length} akun` }]

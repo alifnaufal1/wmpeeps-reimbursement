@@ -269,7 +269,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         </strong>
                       </span>
                       <span>
-                        Admin 2:{' '}
+                        Admin 2 (Opsional):{' '}
                         <strong className="text-[#0a172e]">
                           {claim.statusAdmin2 === 'APPROVED'
                             ? 'ACC'
@@ -305,7 +305,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                       Status Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin 2
+                      Status Admin 2 (Opsional)
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
