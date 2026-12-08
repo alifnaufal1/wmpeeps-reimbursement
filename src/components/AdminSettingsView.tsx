@@ -121,6 +121,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setUserDrafts(users);
   }, [users]);
 
+  useEffect(() => {
+    if (!canEditSuperAdmin && activeSubTab === 'appscript') {
+      setActiveSubTab('whitelist');
+    }
+  }, [canEditSuperAdmin, activeSubTab]);
+
   const [confirmAction, setConfirmAction] = useState<
     null | { type: 'save_config' } | { type: 'save_users' }
   >(null);
@@ -415,7 +421,14 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               label: `Data Karyawan & Whitelist (${userDrafts.length})`,
             },
             { value: 'config', label: 'Konfigurasi Admin & Drive' },
-            { value: 'appscript', label: 'Backend Apps Script (Kode.gs)' },
+            ...(canEditSuperAdmin
+              ? [
+                  {
+                    value: 'appscript' as const,
+                    label: 'Backend Apps Script (Kode.gs)',
+                  },
+                ]
+              : []),
           ]}
           value={activeSubTab}
           onChange={setActiveSubTab}
@@ -1019,8 +1032,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         </div>
       )}
 
-      {/* Tab 3: Apps Script Kode.gs */}
-      {activeSubTab === 'appscript' && (
+      {/* Tab 3: Apps Script Kode.gs (hanya Super Admin) */}
+      {canEditSuperAdmin && activeSubTab === 'appscript' && (
         <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-2.5">

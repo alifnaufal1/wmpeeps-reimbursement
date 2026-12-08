@@ -360,12 +360,12 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     { value: 'ALL', label: 'Semua' },
     {
       value: 'Menunggu HR',
-      label: 'Tahap HR',
+      label: 'Menunggu HR',
       title: `Pengajuan tanpa atasan langsung, ditinjau oleh ${hrName}`,
     },
     {
       value: 'Menunggu Atasan',
-      label: 'Finalisasi Atasan',
+      label: 'Menunggu Atasan',
       title: `Sudah ditinjau ${hrName}, menunggu keputusan final Atasan Langsung`,
     },
     { value: 'Disetujui', label: 'Disetujui' },
