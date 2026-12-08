@@ -4,14 +4,12 @@ interface LoginViewProps {
   onLogin: () => void;
   isLoggingIn: boolean;
   errorMessage: string | null;
-  hasLinkedBackend: boolean;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLogin,
   isLoggingIn,
   errorMessage,
-  hasLinkedBackend,
 }) => {
   return (
     <div className="min-h-screen bg-[#ffffff] text-[#272422] flex flex-col lg:flex-row">
@@ -58,17 +56,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Autentikasi Karyawan & Admin
             </h2>
             <p className="text-sm leading-relaxed text-slate-600">
-              Gunakan email Google Anda yang sudah didaftarkan oleh Admin di tab Users
-              Spreadsheet.
+              Gunakan email Google Anda yang sudah didaftarkan oleh Admin.
             </p>
           </div>
-
-          {hasLinkedBackend && (
-            <div className="rounded-md bg-[#fde7c2] px-4 py-3 text-xs text-[#272422]">
-              Backend Apps Script perusahaan telah terdeteksi dari tautan. Masuk dengan
-              akun Google Anda untuk membuka dashboard sesuai role.
-            </div>
-          )}
 
           {errorMessage && (
             <div

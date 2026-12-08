@@ -496,7 +496,6 @@ function MainApp() {
         onLogin={handleLogin}
         isLoggingIn={isLoggingIn}
         errorMessage={authError}
-        hasLinkedBackend={Boolean(scriptUrl)}
       />
     );
   }
