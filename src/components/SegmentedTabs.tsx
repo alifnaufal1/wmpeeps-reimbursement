@@ -80,7 +80,7 @@ export function SegmentedTabs<T extends string>({
   }, [value]);
 
   return (
-    <div className="relative w-fit max-w-full min-w-0 rounded-md border border-slate-200 bg-slate-100 overflow-hidden">
+    <div className="relative w-fit max-w-full min-w-0 rounded-lg border border-slate-200 bg-white overflow-hidden">
       <div
         ref={scrollRef}
         onScroll={updateScrollEdges}
@@ -96,15 +96,9 @@ export function SegmentedTabs<T extends string>({
             const prevActive = idx > 0 && options[idx - 1].value === value;
             const hideDivider = isActive || prevActive;
 
-            const activeStyle =
-              variant === 'primary'
-                ? 'bg-[#033367] text-white'
-                : 'bg-white text-[#0a172e] shadow-xs';
-
+            const activeStyle = 'bg-[#033367] text-white';
             const inactiveStyle =
-              variant === 'primary'
-                ? 'text-[#272422] hover:bg-white'
-                : 'text-slate-600 hover:text-[#0a172e] hover:bg-white/70';
+              'text-slate-600 hover:bg-slate-50 hover:text-[#0a172e]';
 
             return (
               <React.Fragment key={opt.value}>
@@ -112,7 +106,7 @@ export function SegmentedTabs<T extends string>({
                   <span
                     aria-hidden="true"
                     className={`mx-1 h-4 w-px shrink-0 transition-opacity duration-150 ${
-                      hideDivider ? 'bg-slate-300 opacity-0' : 'bg-slate-300 opacity-100'
+                      hideDivider ? 'bg-slate-200 opacity-0' : 'bg-slate-200 opacity-100'
                     }`}
                   />
                 )}
@@ -125,7 +119,7 @@ export function SegmentedTabs<T extends string>({
                   aria-selected={isActive}
                   title={opt.title}
                   onClick={() => onChange(opt.value)}
-                  className={`rounded ${paddingClass} text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#ef8423] ${
+                  className={`rounded-md ${paddingClass} text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#ef8423] ${
                     isActive ? activeStyle : inactiveStyle
                   }`}
                 >
@@ -140,13 +134,13 @@ export function SegmentedTabs<T extends string>({
       {canScrollLeft && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-slate-100 via-slate-100/80 to-transparent"
+          className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-white via-white/85 to-transparent"
         />
       )}
       {canScrollRight && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-slate-100 via-slate-100/80 to-transparent"
+          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-white via-white/85 to-transparent"
         />
       )}
     </div>

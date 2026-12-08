@@ -147,7 +147,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { value: 'ALL', label: 'Semua Klaim' },
     {
       value: 'Menunggu Admin 1',
-      label: `Finalisasi ${admin1Name}`,
+      label: 'Menunggu Admin 1',
       title: `Sudah ditinjau ${admin2Name}, menunggu keputusan akhir ${admin1Name}`,
     },
     { value: 'Disetujui', label: 'Disetujui' },
@@ -298,10 +298,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <th className="px-4 py-3 whitespace-nowrap">Kategori & Detail</th>
                   <th className="px-4 py-3 text-right whitespace-nowrap">Nominal</th>
                   <th className="px-4 py-3 whitespace-nowrap">
-                    Status Admin 1 ({admin1Name})
+                    Status Admin 1
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">
-                    Status Admin 2 ({admin2Name})
+                    Status Admin 2
                   </th>
                   <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                   <th className="px-5 py-3 text-right whitespace-nowrap">Tinjau</th>

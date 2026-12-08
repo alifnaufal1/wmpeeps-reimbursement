@@ -736,8 +736,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                   <th className="px-4 py-3 whitespace-nowrap">
                     Detail Overtime
                   </th>
-                  <th className="px-4 py-3 whitespace-nowrap">Atasan</th>
-                  <th className="px-4 py-3 whitespace-nowrap">HR ({hrName})</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Status Atasan</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Status HR</th>
                   <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                   <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
                 </tr>
