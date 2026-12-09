@@ -549,7 +549,7 @@ function MainApp() {
     !isFinanceOnly &&
     (isHrOvertime || role === 'super_admin' || role === 'setup_owner');
 
-  const admin1Name = bundle?.config.admin1Name || 'Tim Finance';
+  const admin1Name = bundle?.config.admin1Name || 'Admin Finance';
   const admin2Name = bundle?.config.admin2Name || 'Mba Mia';
   const hrOvertimeName = bundle?.config.hrOvertimeName || 'HR Overtime';
 
@@ -557,11 +557,9 @@ function MainApp() {
     role === 'super_admin'
       ? 'Super Admin'
       : role === 'admin_1'
-        ? /finance/i.test(admin1Name)
-          ? admin1Name
-          : `Finance · ${admin1Name}`
+        ? 'Admin Finance'
         : role === 'admin_2'
-          ? `Admin 2 · ${admin2Name}`
+          ? 'Admin HRGA'
           : role === 'hr_overtime'
             ? `HR Overtime · ${hrOvertimeName}`
             : role === 'setup_owner'
@@ -975,8 +973,6 @@ function MainApp() {
           {activeTab === 'employee_history' && canViewPersonalTabs ? (
             <EmployeeDashboard
               claims={myPersonalClaims}
-              admin1Name={admin1Name}
-              admin2Name={admin2Name}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewClaim={() => {
@@ -1046,8 +1042,6 @@ function MainApp() {
               users={bundle?.users || []}
               scriptUrl={scriptUrl}
               role={role}
-              admin1Name={admin1Name}
-              admin2Name={admin2Name}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectClaim={(claim) => setInspectingClaim(claim)}

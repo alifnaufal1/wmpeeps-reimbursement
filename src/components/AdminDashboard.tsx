@@ -21,8 +21,6 @@ interface AdminDashboardProps {
   users?: WhitelistUser[];
   scriptUrl: string;
   role: ResolvedSessionRole;
-  admin1Name: string;
-  admin2Name: string;
   isLoading: boolean;
   isRefreshing?: boolean;
   onInspectClaim: (claim: ReimbursementClaim) => void;
@@ -41,8 +39,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   users = [],
   scriptUrl,
   role,
-  admin1Name,
-  admin2Name,
   isLoading,
   isRefreshing = false,
   onInspectClaim,
@@ -87,8 +83,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await downloadClaimPdf({
         claim,
         employeeProfile: profile || null,
-        admin1Name,
-        admin2Name,
         scriptUrl,
       });
     } finally {
@@ -179,13 +173,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ? [
           {
             value: 'Menunggu Tim Finance',
-            label: 'Menunggu Tim Finance',
-            title: 'Klaim yang menunggu keputusan akhir Tim Finance',
+            label: 'Menunggu Admin Finance',
+            title: 'Klaim yang menunggu keputusan akhir Admin Finance',
           },
           {
             value: 'REVIEWED_ADMIN_2',
-            label: `Sudah Ditinjau ${admin2Name}`,
-            title: `Opsional: sudah ditinjau ${admin2Name}, menunggu keputusan akhir Tim Finance`,
+            label: 'Sudah Ditinjau Admin HRGA',
+            title: 'Opsional: sudah ditinjau Admin HRGA, menunggu keputusan akhir Admin Finance',
           },
           { value: 'ALL', label: 'Semua Klaim' },
           { value: 'Disetujui', label: 'Disetujui' },
@@ -196,12 +190,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {
             value: 'NEEDS_MY_ACTION',
             label: 'Belum Saya Tinjau',
-            title: 'Tinjauan opsional Admin 2 sebelum diputuskan Tim Finance',
+            title: 'Tinjauan opsional Admin HRGA sebelum diputuskan Admin Finance',
           },
           {
             value: 'Menunggu Tim Finance',
-            label: 'Menunggu Tim Finance',
-            title: `Semua klaim yang masih menunggu keputusan akhir ${admin1Name}`,
+            label: 'Menunggu Admin Finance',
+            title: 'Semua klaim yang masih menunggu keputusan akhir Admin Finance',
           },
           { value: 'ALL', label: 'Semua Klaim' },
           { value: 'Disetujui', label: 'Disetujui' },
@@ -211,8 +205,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           { value: 'ALL', label: 'Semua Klaim' },
           {
             value: 'Menunggu Tim Finance',
-            label: 'Menunggu Tim Finance',
-            title: `Menunggu persetujuan akhir Tim Finance (${admin1Name})`,
+            label: 'Menunggu Admin Finance',
+            title: 'Menunggu persetujuan akhir Admin Finance',
           },
           { value: 'Disetujui', label: 'Disetujui' },
           { value: 'Ditolak', label: 'Ditolak' },
@@ -231,9 +225,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         >
           <p className="text-xs font-medium text-[#272422]">
             {role === 'admin_1'
-              ? 'Menunggu Tim Finance'
+              ? 'Menunggu Admin Finance'
               : role === 'admin_2'
-              ? `Tinjauan Opsional (${admin2Name})`
+              ? 'Tinjauan Opsional Admin HRGA'
               : 'Menunggu Keputusan'}
           </p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#ef8423] tabular-nums">
@@ -243,16 +237,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {role === 'admin_1'
               ? 'Menunggu persetujuan akhir Anda'
               : role === 'admin_2'
-              ? 'Opsional sebelum keputusan Finance'
-              : 'Menunggu persetujuan Finance'}
+              ? 'Opsional sebelum keputusan Admin Finance'
+              : 'Menunggu persetujuan Admin Finance'}
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
           <p className="text-xs font-medium text-slate-500">
             {role === 'admin_1'
-              ? `Ditinjau ${admin2Name}`
-              : 'Menunggu Tim Finance'}
+              ? 'Ditinjau Admin HRGA'
+              : 'Menunggu Admin Finance'}
           </p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#033367] tabular-nums">
             {role === 'admin_1'
@@ -261,8 +255,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {role === 'admin_1'
-              ? 'Catatan opsional, tunggu Finance'
-              : `Keputusan akhir oleh ${admin1Name}`}
+              ? 'Catatan opsional, tunggu Admin Finance'
+              : 'Keputusan akhir oleh Admin Finance'}
           </p>
         </div>
 
@@ -324,7 +318,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               type="button"
-              onClick={() => exportClaimsToCsv(filteredClaims, admin1Name, admin2Name)}
+              onClick={() => exportClaimsToCsv(filteredClaims)}
               disabled={filteredClaims.length === 0}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
             >
@@ -416,7 +410,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                         <span>
-                          Finance:{' '}
+                          Admin Finance:{' '}
                           <strong className="text-[#0a172e]">
                             {claim.statusAdmin1 === 'APPROVED'
                               ? 'ACC'
@@ -426,7 +420,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </strong>
                         </span>
                         <span>
-                          Admin 2 (Opsional):{' '}
+                          Admin HRGA (Opsional):{' '}
                           <strong className="text-[#0a172e]">
                             {claim.statusAdmin2 === 'APPROVED'
                               ? 'ACC'
@@ -480,10 +474,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">Kategori & Detail</th>
                     <th className="px-4 py-3 text-right whitespace-nowrap">Nominal</th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Finance
+                      Status Admin Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin 2 (Opsional)
+                      Status Admin HRGA (Opsional)
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Tinjau</th>
@@ -584,13 +578,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <td className="px-4 py-3 align-top">
                         <AdminApprovalCell
                           status={claim.statusAdmin1}
-                          adminLabel={admin1Name}
+                          adminLabel="Admin Finance"
                         />
                       </td>
                       <td className="px-4 py-3 align-top">
                         <AdminApprovalCell
                           status={claim.statusAdmin2}
-                          adminLabel={admin2Name}
+                          adminLabel="Admin HRGA"
                         />
                       </td>
                       <td className="px-4 py-3 align-top">
