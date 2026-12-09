@@ -8,8 +8,6 @@ import { AdminApprovalCell, OverallStatusText } from './StatusText';
 
 interface EmployeeDashboardProps {
   claims: ReimbursementClaim[];
-  admin1Name: string;
-  admin2Name: string;
   isLoading: boolean;
   isRefreshing?: boolean;
   onOpenNewClaim: () => void;
@@ -20,8 +18,6 @@ type FilterOption = 'ALL' | 'Menunggu Tim Finance' | 'Disetujui' | 'Ditolak';
 
 export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   claims,
-  admin1Name,
-  admin2Name,
   isLoading,
   isRefreshing = false,
   onOpenNewClaim,
@@ -94,8 +90,8 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     { value: 'ALL', label: 'Semua' },
     {
       value: 'Menunggu Tim Finance',
-      label: 'Menunggu Tim Finance',
-      title: `Menunggu keputusan akhir Tim Finance (${admin1Name})`,
+      label: 'Menunggu Admin Finance',
+      title: 'Menunggu keputusan akhir Admin Finance',
     },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'Ditolak', label: 'Ditolak' },
@@ -119,7 +115,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
             {metrics.waitingCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Menunggu keputusan {admin1Name}
+            Menunggu keputusan Admin Finance
           </p>
         </div>
 
@@ -259,7 +255,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                       <span>
-                        Finance:{' '}
+                        Admin Finance:{' '}
                         <strong className="text-[#0a172e]">
                           {claim.statusAdmin1 === 'APPROVED'
                             ? 'ACC'
@@ -269,7 +265,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         </strong>
                       </span>
                       <span>
-                        Admin 2 (Opsional):{' '}
+                        Admin HRGA (Opsional):{' '}
                         <strong className="text-[#0a172e]">
                           {claim.statusAdmin2 === 'APPROVED'
                             ? 'ACC'
@@ -302,10 +298,10 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">Kategori & Detail</th>
                     <th className="px-4 py-3 text-right whitespace-nowrap">Nominal</th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Finance
+                      Status Admin Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin 2 (Opsional)
+                      Status Admin HRGA (Opsional)
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
@@ -381,13 +377,13 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                       <td className="px-4 py-3 align-top">
                         <AdminApprovalCell
                           status={claim.statusAdmin1}
-                          adminLabel={admin1Name}
+                          adminLabel="Admin Finance"
                         />
                       </td>
                       <td className="px-4 py-3 align-top">
                         <AdminApprovalCell
                           status={claim.statusAdmin2}
-                          adminLabel={admin2Name}
+                          adminLabel="Admin HRGA"
                         />
                       </td>
                       <td className="px-4 py-3 align-top">

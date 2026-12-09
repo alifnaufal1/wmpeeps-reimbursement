@@ -222,11 +222,7 @@ function escapeCsvCell(val: unknown): string {
   return str;
 }
 
-export function exportClaimsToCsv(
-  claims: ReimbursementClaim[],
-  admin1Name: string,
-  admin2Name: string
-): void {
+export function exportClaimsToCsv(claims: ReimbursementClaim[]): void {
   const headers = [
     'ID Klaim',
     'Tanggal Pengajuan',
@@ -238,17 +234,23 @@ export function exportClaimsToCsv(
     'Nama Bank',
     'No. Rekening',
     'Detail Reimbursement',
-    `Status Finance (${admin1Name})`,
-    'Catatan Finance',
-    `Status Admin 2 (${admin2Name})`,
-    'Catatan Admin 2',
+    'Status Admin Finance',
+    'Catatan Admin Finance',
+    'Status Admin HRGA',
+    'Catatan Admin HRGA',
     'Status Akhir',
     'Revisi Ke',
     'Link Bukti Drive',
   ];
 
-  const rows = claims.map((c) =>
-    [
+  const rows = claims.map((c) => {
+    const overallStatus =
+      c.overallStatus === 'Menunggu Tim Finance' ||
+      c.overallStatus === 'Menunggu Admin 1'
+        ? 'Menunggu Admin Finance'
+        : c.overallStatus;
+
+    return [
       c.id,
       c.createdAt,
       c.employeeName,
@@ -263,13 +265,13 @@ export function exportClaimsToCsv(
       c.admin1Note,
       c.statusAdmin2,
       c.admin2Note,
-      c.overallStatus,
+      overallStatus,
       c.revisionCount,
       c.receiptUrl,
     ]
       .map(escapeCsvCell)
-      .join(',')
-  );
+      .join(',');
+  });
 
   const csvContent = [headers.map(escapeCsvCell).join(','), ...rows].join('\n');
   const blob = new Blob(['\uFEFF' + csvContent], {
