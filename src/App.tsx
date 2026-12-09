@@ -603,31 +603,31 @@ function MainApp() {
     role === 'super_admin'
       ? 'Super Admin'
       : role === 'admin_1'
-      ? /finance/i.test(admin1Name)
-        ? admin1Name
-        : `Finance · ${admin1Name}`
-      : role === 'admin_2'
-      ? `Admin 2 · ${admin2Name}`
-      : role === 'hr_overtime'
-      ? `HR Overtime · ${hrOvertimeName}`
-      : role === 'setup_owner'
-      ? 'Setup Owner'
-      : isSupervisor
-      ? 'Karyawan · Atasan'
-      : 'Karyawan';
+        ? /finance/i.test(admin1Name)
+          ? admin1Name
+          : `Finance · ${admin1Name}`
+        : role === 'admin_2'
+          ? `Admin 2 · ${admin2Name}`
+          : role === 'hr_overtime'
+            ? `HR Overtime · ${hrOvertimeName}`
+            : role === 'setup_owner'
+              ? 'Setup Owner'
+              : isSupervisor
+                ? 'Karyawan · Atasan'
+                : 'Karyawan';
 
   const currentBreadcrumb =
     activeTab === 'admin_queue'
       ? 'Daftar Reimbursement'
       : activeTab === 'hr_overtime'
-      ? `Daftar Overtime (${hrOvertimeName})`
-      : activeTab === 'supervisor_overtime'
-      ? 'Persetujuan Overtime Tim'
-      : activeTab === 'employee_overtime'
-      ? 'Riwayat Overtime Saya'
-      : activeTab === 'admin_settings'
-      ? 'Pengaturan & Whitelist'
-      : 'Riwayat Reimbursement Saya';
+        ? `Daftar Overtime (${hrOvertimeName})`
+        : activeTab === 'supervisor_overtime'
+          ? 'Persetujuan Overtime Tim'
+          : activeTab === 'employee_overtime'
+            ? 'Riwayat Overtime Saya'
+            : activeTab === 'admin_settings'
+              ? 'Pengaturan & Whitelist'
+              : 'Riwayat Reimbursement Saya';
 
   const showMobileBottomCta =
     canViewPersonalTabs &&
@@ -636,37 +636,37 @@ function MainApp() {
   const mobileNavOptions: Array<SegmentedTabOption<ActiveTab>> = [
     ...(canViewPersonalTabs
       ? [
-          {
-            value: 'employee_history' as ActiveTab,
-            label: 'Riwayat Reimbursement',
-          },
-          {
-            value: 'employee_overtime' as ActiveTab,
-            label: 'Overtime Saya',
-          },
-        ]
+        {
+          value: 'employee_history' as ActiveTab,
+          label: 'Riwayat Reimbursement',
+        },
+        {
+          value: 'employee_overtime' as ActiveTab,
+          label: 'Overtime Saya',
+        },
+      ]
       : []),
     ...(isSupervisor
       ? [
-          {
-            value: 'supervisor_overtime' as ActiveTab,
-            label:
-              supervisorPendingCount > 0
-                ? `Overtime Tim (${supervisorPendingCount})`
-                : 'Overtime Tim',
-          },
-        ]
+        {
+          value: 'supervisor_overtime' as ActiveTab,
+          label:
+            supervisorPendingCount > 0
+              ? `Overtime Tim (${supervisorPendingCount})`
+              : 'Overtime Tim',
+        },
+      ]
       : []),
     ...(canViewReimbursementAdmin
       ? [{ value: 'admin_queue' as ActiveTab, label: 'Daftar Reimbursement' }]
       : []),
     ...(canViewHrOvertime
       ? [
-          {
-            value: 'hr_overtime' as ActiveTab,
-            label: 'Daftar Overtime',
-          },
-        ]
+        {
+          value: 'hr_overtime' as ActiveTab,
+          label: 'Daftar Overtime',
+        },
+      ]
       : []),
     ...(canManageSettings
       ? [{ value: 'admin_settings' as ActiveTab, label: 'Pengaturan & Whitelist' }]
@@ -686,15 +686,13 @@ function MainApp() {
       {/* Left Sidebar (#0a172e Midnight Navy): slide-over drawer on mobile, collapsible sidebar on desktop */}
       {(isSidebarOpen || isMobileMenuOpen) && (
         <aside
-          className={`${
-            isMobileMenuOpen
-              ? 'fixed inset-y-0 left-0 z-50 flex w-[272px] shadow-2xl'
+          className={`${isMobileMenuOpen
+              ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
               : 'hidden'
-          } ${
-            isSidebarOpen
-              ? 'md:static md:flex md:w-[252px] md:shadow-none'
+            } ${isSidebarOpen
+              ? 'md:static md:flex md:w-[320px] md:shadow-none'
               : 'md:hidden'
-          } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
+            } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
         >
           <div>
             <div className="border-b border-white/10 px-5 py-4 flex items-center justify-between gap-3">
@@ -722,158 +720,152 @@ function MainApp() {
               </button>
             </div>
 
-          <nav className="p-4 space-y-1.5" aria-label="Navigasi utama">
-            {canViewPersonalTabs && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSelectTab('employee_history')}
-                  className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
-                    activeTab === 'employee_history'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                  }`}
-                >
-                  <History className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                  <span>Riwayat Reimbursement</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectTab('employee_overtime')}
-                  className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
-                    activeTab === 'employee_overtime'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                  }`}
-                >
-                  <Clock className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                  <span>Overtime Saya</span>
-                </button>
-              </>
-            )}
-
-            {isSupervisor && (
-              <button
-                type="button"
-                onClick={() => handleSelectTab('supervisor_overtime')}
-                className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'supervisor_overtime'
-                    ? 'bg-[#033367] text-white'
-                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <UserCheck className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                  <span className="truncate">Overtime Tim</span>
-                </span>
-                {supervisorPendingCount > 0 && (
-                  <span className="font-mono text-[11px] font-bold text-[#fde7c2] tabular-nums">
-                    {supervisorPendingCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {canViewReimbursementAdmin && (
-              <button
-                type="button"
-                onClick={() => handleSelectTab('admin_queue')}
-                className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'admin_queue'
-                    ? 'bg-[#033367] text-white'
-                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <ClipboardList className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                <span>Daftar Reimbursement</span>
-              </button>
-            )}
-
-            {canViewHrOvertime && (
-              <button
-                type="button"
-                onClick={() => handleSelectTab('hr_overtime')}
-                className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'hr_overtime'
-                    ? 'bg-[#033367] text-white'
-                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <CalendarClock className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                  <span className="truncate">Daftar Overtime</span>
-                </span>
-              </button>
-            )}
-
-            {canManageSettings && (
-              <button
-                type="button"
-                onClick={() => handleSelectTab('admin_settings')}
-                className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${
-                  activeTab === 'admin_settings'
-                    ? 'bg-[#033367] text-white'
-                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <Settings className="h-4 w-4 shrink-0 text-[#ef8423]" />
-                <span>Pengaturan & Whitelist</span>
-              </button>
-            )}
-          </nav>
-        </div>
-
-        {/* Account Footer in Sidebar */}
-        <div className="border-t border-white/10 p-4 space-y-3">
-          <div className="px-2 space-y-0.5">
-            <p className="truncate text-xs font-semibold text-white">
-              {bundle?.currentUserProfile?.fullName ||
-                user.displayName ||
-                user.email}
-            </p>
-            <p className="truncate text-[11px] text-slate-400">{user.email}</p>
-            {bundle?.currentUserProfile &&
-              (bundle.currentUserProfile.jobPosition ||
-                bundle.currentUserProfile.branchName) && (
-                <p className="truncate text-[11px] text-slate-300">
-                  {[
-                    bundle.currentUserProfile.jobPosition,
-                    bundle.currentUserProfile.branchName,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
+            <nav className="p-4 space-y-1.5" aria-label="Navigasi utama">
+              {canViewPersonalTabs && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('employee_history')}
+                    className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_history'
+                        ? 'bg-[#033367] text-white'
+                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                  >
+                    <History className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                    <span>Riwayat Reimbursement</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('employee_overtime')}
+                    className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_overtime'
+                        ? 'bg-[#033367] text-white'
+                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                  >
+                    <Clock className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                    <span>Overtime Saya</span>
+                  </button>
+                </>
               )}
-            <p className="text-[11px] font-medium text-[#fde7c2] pt-0.5">
-              {roleDisplayLabel}
-            </p>
+
+              {isSupervisor && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('supervisor_overtime')}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'supervisor_overtime'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <UserCheck className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                    <span className="truncate">Overtime Tim</span>
+                  </span>
+                  {supervisorPendingCount > 0 && (
+                    <span className="font-mono text-[11px] font-bold text-[#fde7c2] tabular-nums">
+                      {supervisorPendingCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {canViewReimbursementAdmin && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('admin_queue')}
+                  className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'admin_queue'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                >
+                  <ClipboardList className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                  <span>Daftar Reimbursement</span>
+                </button>
+              )}
+
+              {canViewHrOvertime && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('hr_overtime')}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'hr_overtime'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <CalendarClock className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                    <span className="truncate">Daftar Overtime</span>
+                  </span>
+                </button>
+              )}
+
+              {canManageSettings && (
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('admin_settings')}
+                  className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'admin_settings'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                >
+                  <Settings className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                  <span>Pengaturan & Whitelist</span>
+                </button>
+              )}
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
-            {canManageSettings && (
+          {/* Account Footer in Sidebar */}
+          <div className="border-t border-white/10 p-4 space-y-3">
+            <div className="px-2 space-y-0.5">
+              <p className="truncate text-xs font-semibold text-white">
+                {bundle?.currentUserProfile?.fullName ||
+                  user.displayName ||
+                  user.email}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+              {bundle?.currentUserProfile &&
+                (bundle.currentUserProfile.jobPosition ||
+                  bundle.currentUserProfile.branchName) && (
+                  <p className="truncate text-[11px] text-slate-300">
+                    {[
+                      bundle.currentUserProfile.jobPosition,
+                      bundle.currentUserProfile.branchName,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              <p className="text-[11px] font-medium text-[#fde7c2] pt-0.5">
+                {role === 'admin_2' ? 'Supervisor' : roleDisplayLabel}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              {role === 'super_admin' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleDisconnectScriptUrl();
+                  }}
+                  title="Ganti URL Web App Kode.gs"
+                  className="inline-flex items-center justify-center rounded-md border border-white/15 px-2.5 py-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+                >
+                  <Unplug className="h-3.5 w-3.5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  handleDisconnectScriptUrl();
-                }}
-                title="Ganti URL Web App Kode.gs"
-                className="inline-flex items-center justify-center rounded-md border border-white/15 px-2.5 py-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
+                onClick={handleLogout}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white whitespace-nowrap"
               >
-                <Unplug className="h-3.5 w-3.5" />
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Keluar</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white whitespace-nowrap"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Keluar</span>
-            </button>
+            </div>
           </div>
-        </div>
-      </aside>
+        </aside>
       )}
 
       {/* Main Content Area */}
@@ -985,9 +977,8 @@ function MainApp() {
 
         {/* Main Viewport */}
         <main
-          className={`flex-1 p-4 sm:p-6 ${
-            showMobileBottomCta ? 'pb-24 md:pb-6' : ''
-          } max-w-[1440px] w-full mx-auto space-y-4 sm:space-y-5`}
+          className={`flex-1 p-4 sm:p-6 ${showMobileBottomCta ? 'pb-24 md:pb-6' : ''
+            } max-w-[1440px] w-full mx-auto space-y-4 sm:space-y-5`}
         >
           {toastMessage && (
             <div
@@ -1187,10 +1178,10 @@ function MainApp() {
         employeeProfile={
           inspectingClaim
             ? bundle?.users.find(
-                (u) =>
-                  u.email.toLowerCase() ===
-                  inspectingClaim.employeeEmail.toLowerCase()
-              ) || null
+              (u) =>
+                u.email.toLowerCase() ===
+                inspectingClaim.employeeEmail.toLowerCase()
+            ) || null
             : null
         }
         scriptUrl={scriptUrl}
@@ -1209,19 +1200,19 @@ function MainApp() {
           employeeProfile={
             inspectingOvertime
               ? bundle?.users.find(
-                  (u) =>
-                    u.email.toLowerCase() ===
-                    inspectingOvertime.employeeEmail.toLowerCase()
-                ) || null
+                (u) =>
+                  u.email.toLowerCase() ===
+                  inspectingOvertime.employeeEmail.toLowerCase()
+              ) || null
               : null
           }
           supervisorName={
             inspectingOvertime?.supervisorEmail
               ? bundle?.users.find(
-                  (u) =>
-                    u.email.toLowerCase() ===
-                    inspectingOvertime.supervisorEmail.toLowerCase()
-                )?.fullName || inspectingOvertime.supervisorEmail
+                (u) =>
+                  u.email.toLowerCase() ===
+                  inspectingOvertime.supervisorEmail.toLowerCase()
+              )?.fullName || inspectingOvertime.supervisorEmail
               : admin2Name
           }
           currentUserEmail={user.email || ''}
