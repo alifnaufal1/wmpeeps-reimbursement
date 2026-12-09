@@ -23,7 +23,7 @@ const APP_DEFAULTS = {
   FIREBASE_API_KEY:
     String(
       PropertiesService.getScriptProperties().getProperty('FIREBASE_API_KEY') || ''
-    ).trim() || 'AIzaSyAKQQAq0S6PA-PdKhCda9klS6hnhf7Olkw',
+    ).trim(),
   SHEET_REIMBURSEMENTS: 'Reimbursements',
   SHEET_OVERTIMES: 'Overtimes',
   SHEET_USERS: 'Users',
@@ -32,19 +32,15 @@ const APP_DEFAULTS = {
   DEFAULT_OVERTIME_FOLDER_NAME: 'People Space - Bukti Overtime',
   ADMIN_1_DEFAULT_NAME: 'Tim Finance',
   ADMIN_1_DEFAULT_EMAIL:
-    PropertiesService.getScriptProperties().getProperty('ADMIN_1_EMAIL') ||
-    'naufalmenjangan@gmail.com',
-  ADMIN_2_DEFAULT_NAME: 'Mba Mia',
+    PropertiesService.getScriptProperties().getProperty('ADMIN_1_EMAIL'),
+  ADMIN_2_DEFAULT_NAME: 'Supervisor',
   ADMIN_2_DEFAULT_EMAIL:
-    PropertiesService.getScriptProperties().getProperty('ADMIN_2_EMAIL') ||
-    'finance@wmcenter.id',
+    PropertiesService.getScriptProperties().getProperty('ADMIN_2_EMAIL'),
   HR_OVERTIME_DEFAULT_NAME: 'HR Overtime',
   HR_OVERTIME_DEFAULT_EMAIL:
-    PropertiesService.getScriptProperties().getProperty('HR_OVERTIME_EMAIL') ||
-    'hr@wmcenter.id',
+    PropertiesService.getScriptProperties().getProperty('HR_OVERTIME_EMAIL'),
   SUPER_ADMIN_DEFAULT_EMAIL:
-    PropertiesService.getScriptProperties().getProperty('SUPER_ADMIN_EMAIL') ||
-    'reimbursement.wmpeeps@gmail.com',
+    PropertiesService.getScriptProperties().getProperty('SUPER_ADMIN_EMAIL'),
   OVERTIME_UMP_JAKARTA: 5729876,
   OVERTIME_PAY_PERCENT: 70,
 };
@@ -1393,10 +1389,10 @@ function seedInitialUsers_(ss) {
   const hrEmail = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL.toLowerCase().trim();
 
   const initialRows = [
-    ['Tim Finance', 'Management', 'Finance', 'Lead', admin1Email, 'Pusat', 'admin_1', true, ''],
-    ['Mba Mia (Admin 2 & Atasan)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Pusat', 'admin_2', true, ''],
-    ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Pusat', 'hr_overtime', true, ''],
-    ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Pusat', 'karyawan', true, admin2Email],
+    ['Tim Finance', 'Management', 'Finance', 'Lead', admin1Email, 'Head Office', 'admin_1', true, ''],
+    ['Mba Mia (Admin 2 & Atasan)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Head Office', 'admin_2', true, ''],
+    ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Head Office', 'hr_overtime', true, ''],
+    ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Head Office', 'karyawan', true, admin2Email],
   ];
 
   sheet.getRange(2, 1, initialRows.length, USER_HEADERS.length).setValues(initialRows);
