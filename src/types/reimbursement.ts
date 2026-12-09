@@ -3,6 +3,7 @@ export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type OverallStatus =
   | 'Menunggu'
   | 'Menunggu Admin 1'
+  | 'Menunggu Tim Finance'
   | 'Disetujui'
   | 'Ditolak';
 
@@ -17,6 +18,7 @@ export type OvertimeOverallStatus =
 export type UserRole = 'karyawan' | 'admin_1' | 'admin_2' | 'hr_overtime';
 
 export type ResolvedSessionRole =
+  | 'super_admin'
   | 'admin_1'
   | 'admin_2'
   | 'hr_overtime'
@@ -25,20 +27,20 @@ export type ResolvedSessionRole =
   | 'unregistered';
 
 export type ExpenseCategory =
-  | 'Transportasi'
-  | 'Konsumsi'
-  | 'Akomodasi'
-  | 'Operasional Kantor'
+  | 'Operation Bisnis'
   | 'Perjalanan Dinas'
-  | 'Lainnya';
+  | 'Event'
+  | 'Marketing'
+  | 'Training'
+  | 'Meeting';
 
 export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
-  'Transportasi',
-  'Konsumsi',
-  'Akomodasi',
-  'Operasional Kantor',
+  'Operation Bisnis',
   'Perjalanan Dinas',
-  'Lainnya',
+  'Event',
+  'Marketing',
+  'Training',
+  'Meeting',
 ];
 
 export interface ReimbursementClaim {
@@ -49,14 +51,14 @@ export interface ReimbursementClaim {
   employeeEmail: string;
   employeeName: string;
   expenseDate: string;
-  category: ExpenseCategory;
+  category: ExpenseCategory | string;
   amount: number;
   reason: string;
   receiptFileId: string;
   receiptUrl: string;
   receiptName: string;
   receiptMime: string;
-  statusAdmin1: ApprovalStatus; // Admin 1 (Mbak Mia)
+  statusAdmin1: ApprovalStatus; // Finance (Mbak Mia)
   admin1Note: string;
   admin1ActedAt: string;
   statusAdmin2: ApprovalStatus; // Admin 2 (Mas Akbar)
@@ -93,6 +95,8 @@ export interface OvertimeRecord {
   hrNote: string;
   hrActedAt: string;
   overallStatus: OvertimeOverallStatus;
+  totalBayaran?: number;
+  requestedDurationHours?: number;
 }
 
 export interface WhitelistUser {
@@ -121,6 +125,9 @@ export interface AppConfig {
   hrOvertimeName: string;
   appsScriptUrl: string;
   ownerEmail: string;
+  superAdminEmail?: string;
+  overtimeUmpJakarta?: number;
+  overtimePayPercent?: number;
 }
 
 export interface WorkspaceBundle {
@@ -131,6 +138,7 @@ export interface WorkspaceBundle {
   resolvedRole: ResolvedSessionRole;
   isSupervisor: boolean;
   isHrOvertime: boolean;
+  hasOvertimeApprover?: boolean;
   currentUserProfile: WhitelistUser | null;
 }
 

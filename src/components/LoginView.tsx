@@ -1,90 +1,53 @@
 import React from 'react';
-import { FileCheck2, LockKeyhole, ShieldCheck } from 'lucide-react';
 
 interface LoginViewProps {
   onLogin: () => void;
   isLoggingIn: boolean;
   errorMessage: string | null;
-  hasLinkedBackend: boolean;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLogin,
   isLoggingIn,
   errorMessage,
-  hasLinkedBackend,
 }) => {
   return (
     <div className="min-h-screen bg-[#ffffff] text-[#272422] flex flex-col lg:flex-row">
-      {/* Left Brand Anchor Column */}
-      <div className="lg:w-[46%] bg-[#0a172e] text-white px-8 py-12 lg:px-14 lg:py-16 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-6">
-            <span className="font-display text-2xl font-bold tracking-tight text-white">
-              WM.PEEPS
-            </span>
-            <span className="text-xs font-medium text-[#fde7c2]">
-              Portal Reimbursement Internal
-            </span>
-          </div>
+      {/* Compact Mobile Top Brand Bar */}
+      <header className="flex lg:hidden items-center justify-between gap-3 bg-[#0a172e] px-5 py-3.5 text-white shrink-0">
+        <span className="font-display text-lg font-bold tracking-tight text-white">
+          People Space
+        </span>
+        <span className="text-xs font-medium text-slate-300">
+          Portal Reimbursement & Overtime
+        </span>
+      </header>
 
-          <div className="mt-12 lg:mt-16 max-w-md space-y-6">
-            <h1 className="font-display text-3xl lg:text-4xl font-bold leading-tight text-white [text-wrap:balance]">
-              Pengajuan dan Persetujuan Reimbursement Terpusat
-            </h1>
-            <p className="text-sm lg:text-base leading-relaxed text-slate-300">
-              Terhubung ke Google Spreadsheet perusahaan melalui backend Google Apps
-              Script (<span className="font-mono text-[#fde7c2]">Kode.gs</span>) dengan
-              verifikasi dua admin dan privasi penuh antar karyawan.
-            </p>
-          </div>
+      {/* Desktop Left Brand Anchor Column */}
+      <div className="hidden lg:flex lg:w-[46%] bg-[#0a172e] text-white px-14 py-16 flex-col justify-between">
+        <div className="flex items-center justify-between gap-4 border-b border-white/15 pb-6">
+          <span className="font-display text-2xl font-bold tracking-tight text-white">
+            People Space
+          </span>
+          <span className="text-xs font-medium text-[#fde7c2]">
+            Portal Reimbursement & Overtime
+          </span>
         </div>
 
-        <div className="mt-12 space-y-5 border-t border-white/15 pt-8">
-          <div className="flex items-start gap-3.5">
-            <FileCheck2 className="h-5 w-5 shrink-0 text-[#ef8423] mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-white">
-                01. Unggah Bukti & Rincian Klaim
-              </p>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Isi alasan, nominal, kategori, tanggal pengeluaran, dan lampirkan foto
-                struk atau dokumen PDF.
-              </p>
-            </div>
-          </div>
+        <div className="my-auto max-w-md">
+          <h1 className="font-display text-4xl font-bold leading-tight text-white [text-wrap:balance]">
+            Pengajuan Reimbursement dan Overtime Terpusat
+          </h1>
+        </div>
 
-          <div className="flex items-start gap-3.5">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-[#ef8423] mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-white">
-                02. Tinjauan & Persetujuan Admin
-              </p>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Setiap pengajuan ditinjau melalui portal dengan keputusan akhir oleh
-                Admin 1 (Mbak Mia) dan riwayat tersimpan rapi di Spreadsheet.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3.5">
-            <LockKeyhole className="h-5 w-5 shrink-0 text-[#ef8423] mt-0.5" />
-            <div>
-              <p className="text-sm font-semibold text-white">
-                03. Isolasi Ketat Riwayat Karyawan
-              </p>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Karyawan tidak perlu akses ke file Spreadsheet induk dan hanya dapat
-                mengakses riwayat pengajuan miliknya sendiri.
-              </p>
-            </div>
-          </div>
+        <div className="border-t border-white/15 pt-5 text-xs text-slate-400">
+          WM Peeps · Internal Portal
         </div>
       </div>
 
-      {/* Right Sign-In Column */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 lg:px-16 bg-white">
-        <div className="w-full max-w-md space-y-8">
+      {/* Right / Mobile Sign-In Section */}
+      <div className="flex-1 flex items-center justify-center px-5 py-8 lg:px-16 lg:py-12 bg-white">
+        <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 space-y-6 lg:rounded-none lg:border-0 lg:p-0 lg:space-y-8">
           <div className="space-y-2">
             <p className="text-xs font-semibold tracking-wide text-[#033367]">
               Masuk dengan Akun Google
@@ -93,17 +56,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Autentikasi Karyawan & Admin
             </h2>
             <p className="text-sm leading-relaxed text-slate-600">
-              Gunakan email Google Anda yang sudah didaftarkan oleh Admin di tab Users
-              Spreadsheet.
+              Gunakan email Google Anda yang sudah didaftarkan oleh Admin.
             </p>
           </div>
-
-          {hasLinkedBackend && (
-            <div className="rounded-md bg-[#fde7c2] px-4 py-3 text-xs text-[#272422]">
-              Backend Apps Script perusahaan telah terdeteksi dari tautan. Masuk dengan
-              akun Google Anda untuk membuka dashboard sesuai role.
-            </div>
-          )}
 
           {errorMessage && (
             <div

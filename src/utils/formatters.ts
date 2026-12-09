@@ -43,7 +43,7 @@ export function formatDateTimeId(dateStr: string): string {
 
 export function computeOverallStatus(
   statusAdmin1: ApprovalStatus,
-  statusAdmin2: ApprovalStatus
+  _statusAdmin2?: ApprovalStatus
 ): OverallStatus {
   if (statusAdmin1 === 'REJECTED') {
     return 'Ditolak';
@@ -51,10 +51,7 @@ export function computeOverallStatus(
   if (statusAdmin1 === 'APPROVED') {
     return 'Disetujui';
   }
-  if (statusAdmin2 === 'APPROVED' || statusAdmin2 === 'REJECTED') {
-    return 'Menunggu Admin 1';
-  }
-  return 'Menunggu';
+  return 'Menunggu Tim Finance';
 }
 
 export function computeOvertimeOverallStatus(
@@ -62,28 +59,24 @@ export function computeOvertimeOverallStatus(
   statusHr: ApprovalStatus,
   supervisorEmail = ''
 ): OvertimeOverallStatus {
+  if (statusSupervisor === 'REJECTED') return 'Ditolak Atasan';
+  if (statusSupervisor === 'APPROVED') return 'Disetujui';
   const hasSup = Boolean(supervisorEmail.trim());
   if (!hasSup) {
     if (statusHr === 'REJECTED') return 'Ditolak HR';
     if (statusHr === 'APPROVED') return 'Disetujui';
-    return 'Menunggu HR';
   }
-  if (statusSupervisor === 'REJECTED') return 'Ditolak Atasan';
-  if (statusSupervisor === 'APPROVED') return 'Disetujui';
-  if (statusHr === 'APPROVED' || statusHr === 'REJECTED') {
-    return 'Menunggu Atasan';
-  }
-  return 'Menunggu';
+  return 'Menunggu Atasan';
 }
 
 export function calculateOvertimeDuration(
   startTime: string,
   endTime: string
-): { minutes: number; hours: number; crossesMidnight: boolean } {
+): { minutes: number; hours: number; isInvalidRange: boolean } {
   const startMatch = /^(\d{1,2}):(\d{2})$/.exec(startTime.trim());
   const endMatch = /^(\d{1,2}):(\d{2})$/.exec(endTime.trim());
   if (!startMatch || !endMatch) {
-    return { minutes: 0, hours: 0, crossesMidnight: false };
+    return { minutes: 0, hours: 0, isInvalidRange: false };
   }
 
   const startHour = Number(startMatch[1]);
@@ -97,40 +90,108 @@ export function calculateOvertimeDuration(
     startMin > 59 ||
     endMin > 59
   ) {
-    return { minutes: 0, hours: 0, crossesMidnight: false };
+    return { minutes: 0, hours: 0, isInvalidRange: true };
   }
 
   const startTotal = startHour * 60 + startMin;
   const endTotal = endHour * 60 + endMin;
 
-  if (startTotal === endTotal) {
-    return { minutes: 0, hours: 0, crossesMidnight: false };
+  if (endTotal <= startTotal) {
+    return { minutes: 0, hours: 0, isInvalidRange: true };
   }
 
-  const crossesMidnight = endTotal < startTotal;
-  const diffMinutes = crossesMidnight
-    ? 24 * 60 - startTotal + endTotal
-    : endTotal - startTotal;
+  const diffMinutes = endTotal - startTotal;
 
   return {
     minutes: diffMinutes,
     hours: Number((diffMinutes / 60).toFixed(2)),
-    crossesMidnight,
+    isInvalidRange: false,
   };
 }
 
+export function getOvertimeSeconds(
+  durationHours: number,
+  durationMinutes?: number
+): number {
+  const safeHours = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
+  if (
+    typeof durationMinutes === 'number' &&
+    Number.isFinite(durationMinutes) &&
+    Math.abs(safeHours - durationMinutes / 60) >= 0.001
+  ) {
+    return Math.max(0, Math.round(durationMinutes * 60));
+  }
+  return Math.max(0, Math.round(safeHours * 3600));
+}
+
+export function splitSecondsToHms(totalSeconds: number): {
+  hours: number;
+  minutes: number;
+  seconds: number;
+} {
+  const safe = Math.max(0, Math.round(totalSeconds || 0));
+  return {
+    hours: Math.floor(safe / 3600),
+    minutes: Math.floor((safe % 3600) / 60),
+    seconds: safe % 60,
+  };
+}
+
+export function formatDurationFromSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds || 0));
+  if (safe === 0) return '0 menit';
+  const { hours, minutes, seconds } = splitSecondsToHms(safe);
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} jam`);
+  if (minutes > 0) parts.push(`${minutes} menit`);
+  if (seconds > 0) parts.push(`${seconds} detik`);
+  return parts.join(' ');
+}
+
+export function formatOvertimeDuration(
+  durationHours: number,
+  durationMinutes?: number
+): string {
+  return formatDurationFromSeconds(
+    getOvertimeSeconds(durationHours, durationMinutes)
+  );
+}
+
+export function formatHoursCompact(durationHours: number): string {
+  const safe = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
+  return `${Number(safe.toFixed(4)).toString()} jam`;
+}
+
 export function formatDurationId(minutes: number): string {
-  const safe = Math.max(0, Math.round(minutes || 0));
-  const hrs = Math.floor(safe / 60);
-  const mins = safe % 60;
-  if (hrs > 0 && mins > 0) return `${hrs} jam ${mins} menit`;
-  if (hrs > 0) return `${hrs} jam`;
-  return `${mins} menit`;
+  return formatDurationFromSeconds(Math.max(0, Math.round((minutes || 0) * 60)));
 }
 
 export function formatHoursDecimal(minutes: number): string {
-  const hrs = (Math.max(0, minutes || 0) / 60).toFixed(2);
-  return `${hrs} jam`;
+  const hrs = (Math.max(0, minutes || 0) / 60);
+  return formatHoursCompact(hrs);
+}
+
+export const MAX_REIMBURSEMENT_AMOUNT = 1_000_000;
+export const DEFAULT_OVERTIME_UMP_JAKARTA = 5729876;
+export const DEFAULT_OVERTIME_PAY_PERCENT = 70;
+export const OVERTIME_DIVISOR_HOURS = 173;
+
+export function computeOvertimeHourlyRate(
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
+): number {
+  const ump =
+    Number.isFinite(umpJakarta) && umpJakarta > 0
+      ? umpJakarta
+      : DEFAULT_OVERTIME_UMP_JAKARTA;
+  return ump / OVERTIME_DIVISOR_HOURS;
+}
+
+export function computeOvertimePay(
+  durationHours: number,
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
+): number {
+  const hrs = Number.isFinite(durationHours) ? Math.max(0, durationHours) : 0;
+  return Math.round(computeOvertimeHourlyRate(umpJakarta) * hrs);
 }
 
 export function approvalLabelId(status: ApprovalStatus): string {
@@ -176,9 +237,9 @@ export function exportClaimsToCsv(
     'Nominal (IDR)',
     'Nama Bank',
     'No. Rekening',
-    'Alasan Reimbursement',
-    `Status Admin 1 (${admin1Name})`,
-    'Catatan Admin 1',
+    'Detail Reimbursement',
+    `Status Finance (${admin1Name})`,
+    'Catatan Finance',
     `Status Admin 2 (${admin2Name})`,
     'Catatan Admin 2',
     'Status Akhir',
@@ -219,7 +280,7 @@ export function exportClaimsToCsv(
   link.href = url;
   link.setAttribute(
     'download',
-    `wm-peeps-reimbursement-${new Date().toISOString().slice(0, 10)}.csv`
+    `people-space-reimbursement-${new Date().toISOString().slice(0, 10)}.csv`
   );
   document.body.appendChild(link);
   link.click();
@@ -230,7 +291,8 @@ export function exportClaimsToCsv(
 export function exportOvertimesToCsv(
   overtimes: OvertimeRecord[],
   hrName: string,
-  users: WhitelistUser[] = []
+  users: WhitelistUser[] = [],
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
 ): void {
   const userMap = new Map<string, WhitelistUser>();
   users.forEach((u) => userMap.set(u.email.toLowerCase(), u));
@@ -247,19 +309,30 @@ export function exportOvertimesToCsv(
     'Jam Mulai',
     'Jam Selesai',
     'Durasi (Menit)',
-    'Total Jam',
-    'Alasan / Pekerjaan',
+    'Jam Diajukan',
+    'Total Jam Disetujui',
+    'Total Bayaran (IDR)',
+    'Detail Overtime',
     'Email Atasan',
     'Status Atasan',
     'Catatan Atasan',
-    `Status HR (${hrName})`,
-    'Catatan HR',
     'Status Akhir',
     'Link Bukti Drive',
   ];
 
   const rows = overtimes.map((o) => {
     const profile = userMap.get(o.employeeEmail.toLowerCase());
+    const requestedHours =
+      typeof o.requestedDurationHours === 'number' &&
+      Number.isFinite(o.requestedDurationHours)
+        ? o.requestedDurationHours
+        : o.durationHours;
+    const totalPay =
+      o.overallStatus === 'Disetujui' &&
+      typeof o.totalBayaran === 'number' &&
+      Number.isFinite(o.totalBayaran)
+        ? o.totalBayaran
+        : computeOvertimePay(o.durationHours, umpJakarta);
     return [
       o.id,
       o.createdAt,
@@ -272,13 +345,13 @@ export function exportOvertimesToCsv(
       o.startTime,
       o.endTime,
       o.durationMinutes,
-      o.durationHours.toFixed(2),
+      Number(requestedHours.toFixed(4)),
+      Number(o.durationHours.toFixed(4)),
+      totalPay,
       o.reason,
       o.supervisorEmail,
       o.statusSupervisor,
       o.supervisorNote,
-      o.statusHr,
-      o.hrNote,
       o.overallStatus,
       o.evidenceUrl,
     ]
@@ -295,7 +368,7 @@ export function exportOvertimesToCsv(
   link.href = url;
   link.setAttribute(
     'download',
-    `wm-peeps-overtime-${new Date().toISOString().slice(0, 10)}.csv`
+    `people-space-overtime-${new Date().toISOString().slice(0, 10)}.csv`
   );
   document.body.appendChild(link);
   link.click();

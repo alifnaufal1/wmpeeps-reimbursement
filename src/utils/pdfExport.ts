@@ -11,10 +11,13 @@ import {
 } from '../types/reimbursement';
 import {
   approvalLabelId,
+  computeOvertimePay,
   formatDateId,
   formatDateTimeId,
   formatDurationId,
+  formatHoursCompact,
   formatHoursDecimal,
+  formatOvertimeDuration,
   formatRupiah,
 } from './formatters';
 
@@ -31,6 +34,7 @@ interface DownloadOvertimePdfOptions {
   employeeProfile?: WhitelistUser | null;
   supervisorName?: string;
   hrName: string;
+  overtimeUmpJakarta?: number;
   scriptUrl?: string;
 }
 
@@ -60,10 +64,10 @@ function overallStatusPdfLabel(status: ReimbursementClaim['overallStatus']): str
       return 'DISETUJUI';
     case 'Ditolak':
       return 'DITOLAK';
+    case 'Menunggu Tim Finance':
     case 'Menunggu Admin 1':
-      return 'MENUNGGU ADMIN 1';
     default:
-      return 'MENUNGGU';
+      return 'MENUNGGU TIM FINANCE';
   }
 }
 
@@ -75,6 +79,7 @@ function overallStatusColor(
       return [22, 163, 74];
     case 'Ditolak':
       return [220, 38, 38];
+    case 'Menunggu Tim Finance':
     case 'Menunggu Admin 1':
       return [3, 51, 103];
     default:
@@ -128,7 +133,7 @@ export async function downloadClaimPdf({
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text('WM.PEEPS', marginX, 15);
+  doc.text('People Space', marginX, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
@@ -254,11 +259,11 @@ export async function downloadClaimPdf({
   );
   y = Math.max(leftEndY, rightEndY) + 4;
 
-  // Section 2: Alasan Reimbursement
+  // Section 2: Detail Reimbursement
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(3, 51, 103);
-  doc.text('2. ALASAN REIMBURSEMENT', marginX, y);
+  doc.text('2. DETAIL REIMBURSEMENT', marginX, y);
   y += 3;
   doc.setDrawColor(226, 232, 240);
   doc.line(marginX, y, pageWidth - marginX, y);
@@ -291,7 +296,7 @@ export async function downloadClaimPdf({
 
   const adminRows = [
     {
-      title: `Admin 1 (${admin1Name})`,
+      title: `Finance (${admin1Name})`,
       status: approvalLabelId(claim.statusAdmin1),
       actedAt: claim.admin1ActedAt ? formatDateTimeId(claim.admin1ActedAt) : '—',
       note: claim.admin1Note || '—',
@@ -423,7 +428,7 @@ export async function downloadClaimPdf({
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `WM.PEEPS Reimbursement · ${claim.id}`,
+      `People Space Reimbursement · ${claim.id}`,
       marginX,
       pageHeight - 8
     );
@@ -443,6 +448,7 @@ export async function downloadOvertimePdf({
   employeeProfile,
   supervisorName,
   hrName,
+  overtimeUmpJakarta,
   scriptUrl,
 }: DownloadOvertimePdfOptions): Promise<void> {
   const doc = new jsPDF({
@@ -464,7 +470,7 @@ export async function downloadOvertimePdf({
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text('WM.PEEPS', marginX, 15);
+  doc.text('People Space', marginX, 15);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
@@ -549,11 +555,32 @@ export async function downloadOvertimePdf({
     ['Cabang', employeeProfile?.branchName || '-'],
   ];
 
+  const hasAdjustedHours =
+    typeof overtime.requestedDurationHours === 'number' &&
+    Math.abs(overtime.requestedDurationHours - overtime.durationHours) >= 0.0005;
+
   const rightRows: Array<[string, string]> = [
     ['ID Overtime', overtime.id],
     ['Tanggal Overtime', formatDateId(overtime.overtimeDate)],
     ['Jam Mulai - Selesai', `${overtime.startTime} - ${overtime.endTime}`],
-    ['Durasi', formatDurationId(overtime.durationMinutes)],
+    ...(hasAdjustedHours
+      ? [
+          [
+            'Durasi Diajukan',
+            `${formatOvertimeDuration(overtime.requestedDurationHours ?? overtime.durationHours)} (${formatHoursCompact(overtime.requestedDurationHours ?? overtime.durationHours)})`,
+          ] as [string, string],
+        ]
+      : []),
+    [
+      hasAdjustedHours ? 'Durasi Disetujui' : 'Durasi',
+      `${formatOvertimeDuration(overtime.durationHours, overtime.durationMinutes)} (${formatHoursCompact(overtime.durationHours)})`,
+    ],
+    [
+      'Total Bayaran',
+      overtime.overallStatus === 'Disetujui' && typeof overtime.totalBayaran === 'number'
+        ? formatRupiah(overtime.totalBayaran)
+        : formatRupiah(computeOvertimePay(overtime.durationHours, overtimeUmpJakarta)),
+    ],
     ['Atasan Langsung', supervisorName || overtime.supervisorEmail || '-'],
   ];
 
@@ -615,11 +642,11 @@ export async function downloadOvertimePdf({
   doc.text(reasonLines, marginX + 4, y + 6.5);
   y += reasonBoxH + 8;
 
-  // Section 3: Persetujuan Berjenjang
+  // Section 3: Persetujuan Atasan
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(3, 51, 103);
-  doc.text('3. RIWAYAT PERSETUJUAN ATASAN & HR', marginX, y);
+  doc.text('3. RIWAYAT PERSETUJUAN ATASAN', marginX, y);
   y += 3;
   doc.setDrawColor(226, 232, 240);
   doc.line(marginX, y, pageWidth - marginX, y);
@@ -633,12 +660,6 @@ export async function downloadOvertimePdf({
         ? formatDateTimeId(overtime.supervisorActedAt)
         : '—',
       note: overtime.supervisorNote || '—',
-    },
-    {
-      title: `HR (${hrName})`,
-      status: approvalLabelId(overtime.statusHr),
-      actedAt: overtime.hrActedAt ? formatDateTimeId(overtime.hrActedAt) : '—',
-      note: overtime.hrNote || '—',
     },
   ];
 
@@ -702,7 +723,11 @@ export async function downloadOvertimePdf({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(39, 36, 34);
-  doc.text(`Nama File: ${overtime.evidenceName || '-'}`, marginX, y);
+  doc.text(
+    `Nama File: ${overtime.evidenceName || 'Tidak ada lampiran'}`,
+    marginX,
+    y
+  );
   y += 5.5;
 
   if (overtime.evidenceUrl) {
@@ -767,7 +792,7 @@ export async function downloadOvertimePdf({
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `WM.PEEPS Overtime · ${overtime.id}`,
+      `People Space Overtime · ${overtime.id}`,
       marginX,
       pageHeight - 8
     );

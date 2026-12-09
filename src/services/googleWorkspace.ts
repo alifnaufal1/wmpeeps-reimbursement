@@ -6,6 +6,7 @@ import {
   WhitelistUser,
   WorkspaceBundle,
 } from '../types/reimbursement';
+import { computeOverallStatus } from '../utils/formatters';
 import { ACTIVE_FIREBASE_CONFIG } from './firebaseAuth';
 
 const PROJECT_SCOPE = (ACTIVE_FIREBASE_CONFIG.projectId || 'default')
@@ -158,6 +159,10 @@ export async function loadWorkspaceBundle(
   });
   return {
     ...res.bundle,
+    claims: (res.bundle.claims || []).map((c) => ({
+      ...c,
+      overallStatus: computeOverallStatus(c.statusAdmin1, c.statusAdmin2),
+    })),
     overtimes: res.bundle.overtimes || [],
     isSupervisor: Boolean(res.bundle.isSupervisor),
     isHrOvertime: Boolean(res.bundle.isHrOvertime),
@@ -269,10 +274,7 @@ export async function submitNewOvertime(
   idToken: string,
   payload: OvertimeFormPayload
 ): Promise<string> {
-  if (!payload.file) {
-    throw new Error('Bukti pendukung overtime wajib dilampirkan.');
-  }
-  const fileBase64 = await fileToBase64(payload.file);
+  const fileBase64 = payload.file ? await fileToBase64(payload.file) : '';
   const res = await callAppsScript<{ ok: boolean; error?: string; id: string }>(
     scriptUrl,
     {
@@ -283,8 +285,10 @@ export async function submitNewOvertime(
       endTime: payload.endTime,
       reason: payload.reason.trim(),
       fileBase64,
-      fileName: payload.file.name,
-      fileMime: payload.file.type || 'application/octet-stream',
+      fileName: payload.file ? payload.file.name : '',
+      fileMime: payload.file
+        ? payload.file.type || 'application/octet-stream'
+        : '',
     }
   );
   return res.id;
@@ -296,7 +300,8 @@ export async function submitOvertimeDecision(
   overtimeId: string,
   actorType: 'supervisor' | 'hr',
   decision: 'APPROVED' | 'REJECTED',
-  note: string
+  note: string,
+  approvedHours?: number
 ): Promise<void> {
   await callAppsScript<{ ok: boolean; error?: string }>(scriptUrl, {
     action: 'overtimeDecision',
@@ -305,6 +310,11 @@ export async function submitOvertimeDecision(
     actorType,
     decision,
     note: note.trim(),
+    ...(decision === 'APPROVED' &&
+    typeof approvedHours === 'number' &&
+    Number.isFinite(approvedHours)
+      ? { approvedHours }
+      : {}),
   });
 }
 

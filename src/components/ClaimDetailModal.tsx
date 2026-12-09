@@ -163,7 +163,10 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
   };
 
   const isAdminViewer =
-    role === 'admin_1' || role === 'admin_2' || role === 'setup_owner';
+    role === 'super_admin' ||
+    role === 'admin_1' ||
+    role === 'admin_2' ||
+    role === 'setup_owner';
 
   const isFinalizedByAdmin1 =
     claim.statusAdmin1 === 'APPROVED' || claim.statusAdmin1 === 'REJECTED';
@@ -189,34 +192,39 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-40 flex items-center justify-center bg-[#0a172e]/60 p-4 backdrop-blur-[2px]"
+        className="fixed inset-0 z-40 flex items-center justify-center bg-[#0a172e]/60 p-2 sm:p-4 backdrop-blur-[2px]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="detail-modal-title"
       >
-        <div className="flex w-full max-w-4xl max-h-[92vh] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+        <div className="flex w-full max-w-4xl max-h-[95vh] sm:max-h-[92vh] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4 gap-3">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6 py-3.5 sm:py-4 gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
               <span
                 id="detail-modal-title"
-                className="font-mono text-sm font-semibold text-[#0a172e]"
+                className="font-mono text-xs sm:text-sm font-semibold text-[#0a172e]"
               >
                 {claim.id}
               </span>
               <span className="text-slate-300">/</span>
               <OverallStatusText status={claim.overallStatus} />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {isAdminViewer && (
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
                   disabled={isDownloadingPdf}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
                 >
                   <FileDown className="h-3.5 w-3.5" />
-                  <span>{isDownloadingPdf ? 'Menyiapkan PDF...' : 'Unduh PDF'}</span>
+                  <span className="hidden sm:inline">
+                    {isDownloadingPdf ? 'Menyiapkan PDF...' : 'Unduh PDF'}
+                  </span>
+                  <span className="sm:hidden">
+                    {isDownloadingPdf ? '...' : 'PDF'}
+                  </span>
                 </button>
               )}
               <button
@@ -234,10 +242,10 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
           {/* Body Split */}
           <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
             {/* Left Info & Approval Status */}
-            <div className="lg:col-span-5 p-6 space-y-6">
+            <div className="lg:col-span-5 p-4 sm:p-6 space-y-5 sm:space-y-6">
               <div className="space-y-1">
                 <p className="text-xs text-slate-500">Nominal Pengajuan</p>
-                <p className="font-mono text-2xl font-bold text-[#0a172e] tabular-nums">
+                <p className="font-mono text-xl sm:text-2xl font-bold text-[#0a172e] tabular-nums">
                   {formatRupiah(claim.amount)}
                 </p>
                 <p className="text-xs text-slate-500">
@@ -278,7 +286,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
 
               <div className="space-y-1.5 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
-                  Alasan Reimbursement
+                  Detail Reimbursement
                 </p>
                 <p className="text-sm leading-relaxed text-[#272422] whitespace-pre-wrap">
                   {claim.reason}
@@ -288,14 +296,14 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               {/* Dual Admin Approval Status */}
               <div className="space-y-3 border-t border-slate-200 pt-4">
                 <p className="text-xs font-semibold text-[#0a172e]">
-                  Status Persetujuan Dua Admin
+                  Status Persetujuan
                 </p>
 
                 <div className="space-y-2.5">
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        Admin 1 ({admin1Name})
+                        Finance ({admin1Name})
                       </span>
                       <AdminApprovalCell
                         status={claim.statusAdmin1}
@@ -317,7 +325,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        Admin 2 ({admin2Name})
+                        Admin 2 ({admin2Name}) · Opsional
                       </span>
                       <AdminApprovalCell
                         status={claim.statusAdmin2}
@@ -342,14 +350,19 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               {activeAdminSlot && (
                 <div className="space-y-3 border-t border-slate-200 pt-4">
                   <p className="text-xs font-semibold text-[#0a172e]">
-                    Tindakan Anda ({activeAdminName})
+                    Tindakan Anda ({activeAdminName}
+                    {activeAdminSlot === 'admin_2' ? ' · Opsional' : ''})
                   </p>
+
+                  {activeAdminSlot === 'admin_2' && !isFinalizedByAdmin1 && (
+                    <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
+                      Tinjauan Admin 2 bersifat <strong>opsional</strong> (bukan keputusan akhir). Keputusan akhir pencairan tetap ditentukan oleh Finance ({admin1Name}).
+                    </div>
+                  )}
 
                   {activeAdminSlot === 'admin_2' && isFinalizedByAdmin1 ? (
                     <div className="rounded-md bg-[#fde7c2] px-3.5 py-2.5 text-xs text-[#272422] leading-relaxed">
-                      Klaim ini sudah berstatus{' '}
-                      <strong>{claim.overallStatus}</strong> oleh {admin1Name},
-                      sehingga tidak memerlukan persetujuan {admin2Name} lagi.
+                      Sudah diputuskan oleh {admin1Name} (<strong>{claim.overallStatus}</strong>).
                     </div>
                   ) : (
                     <>
@@ -426,8 +439,8 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
             </div>
 
             {/* Right Receipt Preview */}
-            <div className="lg:col-span-7 bg-slate-50 p-6 flex flex-col justify-between space-y-4">
-              <div className="flex items-center justify-between gap-4">
+            <div className="lg:col-span-7 bg-slate-50 p-4 sm:p-6 flex flex-col justify-between space-y-4">
+              <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#0a172e]">
                     Lampiran Bukti Pengeluaran
@@ -449,9 +462,9 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                 )}
               </div>
 
-              <div className="flex-1 min-h-[340px] flex items-center justify-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+              <div className="flex-1 min-h-[220px] sm:min-h-[340px] flex items-center justify-center rounded-lg border border-slate-200 bg-white overflow-hidden">
                 {previewLoading ? (
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-500 p-6 text-center">
                     Memuat pratinjau dari Google Drive...
                   </div>
                 ) : previewUrl && isImage ? (
@@ -459,16 +472,16 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                     src={previewUrl}
                     alt={`Bukti reimbursement ${claim.id}`}
                     referrerPolicy="no-referrer"
-                    className="max-h-[480px] w-full object-contain"
+                    className="max-h-[320px] sm:max-h-[480px] w-full object-contain"
                   />
                 ) : previewUrl && isPdf ? (
                   <iframe
                     src={previewUrl}
                     title={`Dokumen bukti ${claim.id}`}
-                    className="h-[480px] w-full border-0"
+                    className="h-[320px] sm:h-[480px] w-full border-0"
                   />
                 ) : (
-                  <div className="p-8 text-center space-y-3">
+                  <div className="p-6 sm:p-8 text-center space-y-3">
                     <FileText className="mx-auto h-10 w-10 text-[#033367]" />
                     <div className="space-y-1">
                       <p className="text-sm font-semibold text-[#0a172e]">
@@ -508,11 +521,11 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
         description={
           pendingDecision === 'APPROVED'
             ? activeAdminSlot === 'admin_1'
-              ? `Anda akan menyetujui klaim ini sebagai Admin 1. Status klaim langsung menjadi Disetujui tanpa perlu menunggu ${admin2Name}.`
-              : `Anda akan menandai klaim ini disetujui oleh Admin 2. Status akhir tetap menunggu keputusan ${admin1Name}.`
+              ? `Anda akan menyetujui klaim ini sebagai Finance. Status klaim langsung menjadi Disetujui tanpa perlu menunggu ${admin2Name}.`
+              : `Anda akan menandai klaim ini disetujui oleh Admin 2. Status akhir tetap menunggu keputusan Finance (${admin1Name}).`
             : activeAdminSlot === 'admin_1'
-            ? `Anda akan menolak klaim ini sebagai Admin 1. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
-            : `Anda akan menandai penolakan sebagai Admin 2. Status akhir tetap menunggu keputusan ${admin1Name}.`
+            ? `Anda akan menolak klaim ini sebagai Finance. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
+            : `Anda akan menandai penolakan sebagai Admin 2. Status akhir tetap menunggu keputusan Finance (${admin1Name}).`
         }
         details={[
           { label: 'ID Klaim', value: claim.id },

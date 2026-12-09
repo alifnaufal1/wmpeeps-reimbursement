@@ -56,18 +56,22 @@ export const OverallStatusText: React.FC<{ status: OverallStatus }> = ({
       </span>
     );
   }
-  if (status === 'Menunggu Admin 1') {
+  if (
+    status === 'Menunggu Tim Finance' ||
+    status === 'Menunggu Admin 1' ||
+    status === 'Menunggu'
+  ) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#033367] whitespace-nowrap">
         <Clock className="h-3.5 w-3.5 shrink-0 text-[#ef8423]" />
-        <span>Menunggu Admin 1</span>
+        <span>Menunggu Tim Finance</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D97706] whitespace-nowrap">
       <Clock className="h-3.5 w-3.5 shrink-0" />
-      <span>Menunggu</span>
+      <span>Menunggu Tim Finance</span>
     </span>
   );
 };
@@ -103,14 +107,14 @@ export const OvertimeOverallStatusText: React.FC<{
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#033367] whitespace-nowrap">
         <Clock className="h-3.5 w-3.5 shrink-0 text-[#ef8423]" />
-        <span>Menunggu HR</span>
+        <span>Tahap HR</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D97706] whitespace-nowrap">
       <Clock className="h-3.5 w-3.5 shrink-0" />
-      <span>Menunggu</span>
+      <span>Baru Diajukan</span>
     </span>
   );
 };
