@@ -24,8 +24,6 @@ import {
 interface DownloadClaimPdfOptions {
   claim: ReimbursementClaim;
   employeeProfile?: WhitelistUser | null;
-  admin1Name: string;
-  admin2Name: string;
   scriptUrl?: string;
 }
 
@@ -67,7 +65,7 @@ function overallStatusPdfLabel(status: ReimbursementClaim['overallStatus']): str
     case 'Menunggu Tim Finance':
     case 'Menunggu Admin 1':
     default:
-      return 'MENUNGGU TIM FINANCE';
+      return 'MENUNGGU ADMIN FINANCE';
   }
 }
 
@@ -107,8 +105,6 @@ function overtimeStatusColor(
 export async function downloadClaimPdf({
   claim,
   employeeProfile,
-  admin1Name,
-  admin2Name,
   scriptUrl,
 }: DownloadClaimPdfOptions): Promise<void> {
   const doc = new jsPDF({
@@ -296,13 +292,13 @@ export async function downloadClaimPdf({
 
   const adminRows = [
     {
-      title: `Finance (${admin1Name})`,
+      title: 'Admin Finance',
       status: approvalLabelId(claim.statusAdmin1),
       actedAt: claim.admin1ActedAt ? formatDateTimeId(claim.admin1ActedAt) : '—',
       note: claim.admin1Note || '—',
     },
     {
-      title: `Admin 2 (${admin2Name})`,
+      title: 'Admin HRGA',
       status: approvalLabelId(claim.statusAdmin2),
       actedAt: claim.admin2ActedAt ? formatDateTimeId(claim.admin2ActedAt) : '—',
       note: claim.admin2Note || '—',
