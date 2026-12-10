@@ -56,11 +56,15 @@ export const OverallStatusText: React.FC<{ status: OverallStatus }> = ({
       </span>
     );
   }
-  if (
-    status === 'Menunggu Tim Finance' ||
-    status === 'Menunggu Admin 1' ||
-    status === 'Menunggu'
-  ) {
+  if (status === 'Menunggu Admin HRGA') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#D97706] whitespace-nowrap">
+        <Clock className="h-3.5 w-3.5 shrink-0" />
+        <span>Menunggu Admin HRGA</span>
+      </span>
+    );
+  }
+  if (status === 'Menunggu Tim Finance') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#033367] whitespace-nowrap">
         <Clock className="h-3.5 w-3.5 shrink-0 text-[#ef8423]" />
@@ -69,7 +73,7 @@ export const OverallStatusText: React.FC<{ status: OverallStatus }> = ({
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D97706] whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#033367] whitespace-nowrap">
       <Clock className="h-3.5 w-3.5 shrink-0" />
       <span>Menunggu Admin Finance</span>
     </span>

@@ -30,7 +30,7 @@ type AdminFilter =
   | 'ALL'
   | 'NEEDS_MY_ACTION'
   | 'Menunggu Tim Finance'
-  | 'REVIEWED_ADMIN_2'
+  | 'Menunggu Admin HRGA'
   | 'Disetujui'
   | 'Ditolak';
 
@@ -68,7 +68,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (c.overallStatus === 'Ditolak' || c.overallStatus === 'Disetujui') {
       return false;
     }
-    if (role === 'admin_1') return c.statusAdmin1 === 'PENDING';
+    if (role === 'admin_1') {
+      return c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'APPROVED';
+    }
     if (role === 'admin_2') {
       return c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'PENDING';
     }
@@ -101,21 +103,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const metrics = useMemo(() => {
     const myQueue = claims.filter(needsMyAction);
     const waitingFinance = claims.filter(
-      (c) =>
-        c.overallStatus === 'Menunggu Tim Finance' ||
-        c.overallStatus === 'Menunggu Admin 1' ||
-        c.overallStatus === 'Menunggu'
+      (c) => c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'APPROVED'
     );
-    const reviewedByAdmin2 = waitingFinance.filter(
-      (c) => c.statusAdmin2 === 'APPROVED' || c.statusAdmin2 === 'REJECTED'
-    );
+    const hrgaApproved = claims.filter((c) => c.statusAdmin2 === 'APPROVED');
     const approved = claims.filter((c) => c.overallStatus === 'Disetujui');
     const approvedNominal = approved.reduce((s, c) => s + c.amount, 0);
     const rejected = claims.filter((c) => c.overallStatus === 'Ditolak');
     return {
       myQueueCount: myQueue.length,
       waitingFinanceCount: waitingFinance.length,
-      reviewedByAdmin2Count: reviewedByAdmin2.length,
+      hrgaApprovedCount: hrgaApproved.length,
       approvedCount: approved.length,
       approvedNominal,
       rejectedCount: rejected.length,
@@ -126,20 +123,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return claims.filter((c) => {
       const isPendingFinance =
-        c.overallStatus === 'Menunggu Tim Finance' ||
-        c.overallStatus === 'Menunggu Admin 1' ||
-        c.overallStatus === 'Menunggu';
+        c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'APPROVED';
+      const isPendingHrga =
+        c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'PENDING';
 
       if (filter === 'NEEDS_MY_ACTION' && !needsMyAction(c)) return false;
       if (filter === 'Menunggu Tim Finance') {
         if (!isPendingFinance) return false;
-      } else if (filter === 'REVIEWED_ADMIN_2') {
-        if (
-          !isPendingFinance ||
-          (c.statusAdmin2 !== 'APPROVED' && c.statusAdmin2 !== 'REJECTED')
-        ) {
-          return false;
-        }
+      } else if (filter === 'Menunggu Admin HRGA') {
+        if (!isPendingHrga) return false;
       } else if (
         filter !== 'ALL' &&
         filter !== 'NEEDS_MY_ACTION' &&
@@ -182,12 +174,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {
             value: 'Menunggu Tim Finance',
             label: 'Menunggu Admin Finance',
-            title: 'Klaim yang menunggu keputusan akhir Admin Finance',
-          },
-          {
-            value: 'REVIEWED_ADMIN_2',
-            label: 'Sudah Ditinjau Admin HRGA',
-            title: 'Opsional: sudah ditinjau Admin HRGA, menunggu keputusan akhir Admin Finance',
+            title: 'Klaim eligible yang disetujui HRGA dan menunggu keputusan Finance',
           },
           { value: 'ALL', label: 'Semua Klaim' },
           { value: 'Disetujui', label: 'Disetujui' },
@@ -197,13 +184,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ? [
           {
             value: 'NEEDS_MY_ACTION',
-            label: 'Belum Saya Tinjau',
-            title: 'Tinjauan opsional Admin HRGA sebelum diputuskan Admin Finance',
+            label: 'Menunggu Pemeriksaan HRGA',
+            title: 'Klaim yang belum diperiksa kelayakannya oleh HRGA',
           },
           {
             value: 'Menunggu Tim Finance',
             label: 'Menunggu Admin Finance',
-            title: 'Semua klaim yang masih menunggu keputusan akhir Admin Finance',
+            title: 'Klaim yang sudah dinyatakan eligible HRGA dan menunggu Finance',
           },
           { value: 'ALL', label: 'Semua Klaim' },
           { value: 'Disetujui', label: 'Disetujui' },
@@ -212,9 +199,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       : [
           { value: 'ALL', label: 'Semua Klaim' },
           {
+            value: 'Menunggu Admin HRGA',
+            label: 'Menunggu Admin HRGA',
+          },
+          {
             value: 'Menunggu Tim Finance',
             label: 'Menunggu Admin Finance',
-            title: 'Menunggu persetujuan akhir Admin Finance',
+            title: 'Klaim eligible yang menunggu persetujuan Finance',
           },
           { value: 'Disetujui', label: 'Disetujui' },
           { value: 'Ditolak', label: 'Ditolak' },
@@ -244,7 +235,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {role === 'admin_1'
               ? 'Menunggu Admin Finance'
               : role === 'admin_2'
-              ? 'Tinjauan Opsional Admin HRGA'
+              ? 'Menunggu Pemeriksaan HRGA'
               : 'Menunggu Keputusan'}
           </p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#ef8423] tabular-nums">
@@ -252,28 +243,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </p>
           <p className="mt-1 text-xs text-slate-600">
             {role === 'admin_1'
-              ? 'Menunggu persetujuan akhir Anda'
+              ? 'Klaim eligible yang lolos pemeriksaan HRGA'
               : role === 'admin_2'
-              ? 'Opsional sebelum keputusan Admin Finance'
-              : 'Menunggu persetujuan Admin Finance'}
+              ? 'Periksa kelayakan sebelum diteruskan ke Finance'
+              : 'Klaim yang menunggu pemeriksaan HRGA'}
           </p>
         </div>
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 sm:px-5 py-3.5 sm:py-4">
           <p className="text-xs font-medium text-slate-500">
             {role === 'admin_1'
-              ? 'Ditinjau Admin HRGA'
+              ? 'Lolos Pemeriksaan HRGA'
               : 'Menunggu Admin Finance'}
           </p>
           <p className="mt-1.5 font-mono text-xl sm:text-2xl font-bold text-[#033367] tabular-nums">
             {role === 'admin_1'
-              ? metrics.reviewedByAdmin2Count
+              ? metrics.hrgaApprovedCount
               : metrics.waitingFinanceCount}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {role === 'admin_1'
-              ? 'Catatan opsional, tunggu Admin Finance'
-              : 'Keputusan akhir oleh Admin Finance'}
+              ? 'Total klaim yang disetujui HRGA'
+              : 'Klaim yang sudah dinyatakan eligible HRGA'}
           </p>
         </div>
 
@@ -437,7 +428,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </strong>
                         </span>
                         <span>
-                          Admin HRGA (Opsional):{' '}
+                          Admin HRGA:{' '}
                           <strong className="text-[#0a172e]">
                             {claim.statusAdmin2 === 'APPROVED'
                               ? 'ACC'
@@ -494,7 +485,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Status Admin Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin HRGA (Opsional)
+                      Status Admin HRGA
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Tinjau</th>

@@ -583,7 +583,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                       Finance ({admin1Name}) · Khusus Reimbursement
                     </option>
                     <option value="admin_2">
-                      Admin 2 ({admin2Name}) · Approver Overtime & Opsional Reimb
+                      Admin HRGA ({admin2Name}) · Approver Reimbursement & Overtime
                     </option>
                     <option value="hr_overtime">
                       HR Overtime ({hrOvertimeName})
@@ -796,7 +796,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                                 Finance ({admin1Name}) · Khusus Reimbursement
                               </option>
                               <option value="admin_2">
-                                Admin 2 ({admin2Name}) · Approver Overtime & Opsional Reimb
+                                Admin HRGA ({admin2Name}) · Approver Reimbursement & Overtime
                               </option>
                               <option value="hr_overtime">
                                 HR Overtime ({hrOvertimeName})
@@ -896,7 +896,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                                 Finance ({admin1Name}) · Khusus Reimbursement
                               </option>
                               <option value="admin_2">
-                                Admin 2 ({admin2Name}) · Approver Overtime & Opsional Reimb
+                                Admin HRGA ({admin2Name}) · Approver Reimbursement & Overtime
                               </option>
                               <option value="hr_overtime">
                                 HR Overtime ({hrOvertimeName})
@@ -996,7 +996,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google Admin 2 (Approver Overtime & Opsional Reimbursement)
+                Email Google Admin HRGA (Pemeriksaan Reimbursement & Approver Overtime)
               </label>
               <input
                 type="email"

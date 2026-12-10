@@ -487,7 +487,11 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
         config: baseConfig,
         users: users,
         claims: canViewReimbursementAdmin
-          ? allClaims
+          ? isFinanceOnly
+            ? allClaims.filter(function (c) {
+                return c.statusAdmin2 === 'APPROVED';
+              })
+            : allClaims
           : allClaims.filter(function (c) {
               return c.employeeEmail === authUser.email;
             }),
@@ -596,16 +600,16 @@ function handleSubmitClaim_(ss, cfg, users, authUser, payload) {
     'PENDING',
     '',
     '',
-    'Menunggu Tim Finance',
+    'Menunggu Admin HRGA',
     0,
     bankName,
     bankAccountNumber,
   ]]);
 
-  notifyAdminsSafe_(cfg, {
+  notifyAdminSafe_(cfg.admin_2_email, {
     subject: '[People Space] Pengajuan Baru ' + claimId + ' — ' + employeeName,
     body:
-      'Terdapat pengajuan reimbursement baru yang menunggu persetujuan Tim Finance:\n\n' +
+      'Terdapat pengajuan reimbursement baru yang menunggu pemeriksaan kelayakan Admin HRGA:\n\n' +
       '- ID Klaim: ' + claimId + '\n' +
       '- Karyawan: ' + employeeName + ' (' + authUser.email + ')\n' +
       (profile && profile.organization ? '- Divisi / Cabang: ' + profile.organization + ' · ' + profile.branchName + '\n' : '') +
@@ -633,8 +637,9 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
     throw new Error('Anda tidak memiliki izin untuk merevisi klaim milik karyawan lain.');
   }
   const currentS1 = String(existing[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase();
-  if (currentS1 === 'REJECTED') {
-    throw new Error('Klaim yang sudah ditolak tidak dapat direvisi.');
+  const currentS2 = String(existing[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase();
+  if (currentS1 !== 'PENDING' || currentS2 === 'REJECTED') {
+    throw new Error('Klaim yang sudah diputuskan tidak dapat direvisi.');
   }
 
   let receiptFileId = String(existing[COL.RECEIPT_FILE_ID - 1] || '');
@@ -688,16 +693,16 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
     'PENDING',
     '',
     '',
-    'Menunggu Tim Finance',
+    'Menunggu Admin HRGA',
     nextRevision,
     bankName,
     bankAccountNumber,
   ]]);
 
-  notifyAdminsSafe_(cfg, {
+  notifyAdminSafe_(cfg.admin_2_email, {
     subject: '[People Space] Revisi Klaim ' + claimId + ' (Revisi ke-' + nextRevision + ')',
     body:
-      'Karyawan telah mengirim revisi klaim ' + claimId + '. Status admin direset ke PENDING untuk tinjauan ulang.',
+      'Karyawan telah mengirim revisi klaim ' + claimId + '. Klaim menunggu pemeriksaan ulang kelayakan oleh Admin HRGA.',
   });
 
   return { ok: true, id: claimId };
@@ -725,16 +730,20 @@ function handleAdminDecision_(ss, cfg, resolvedRole, payload) {
   let status1 = String(row[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase();
   let status2 = String(row[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase();
 
-  if (resolvedRole === 'admin_2' && (status1 === 'APPROVED' || status1 === 'REJECTED')) {
-    throw new Error('Klaim ini sudah diputuskan oleh Finance dan tidak perlu menunggu Admin 2.');
-  }
-
   if (resolvedRole === 'admin_1') {
+    if (status1 !== 'PENDING' || status2 !== 'APPROVED') {
+      throw new Error('Finance hanya dapat memproses klaim yang telah disetujui Admin HRGA.');
+    }
     status1 = decision;
     sheet.getRange(rowNum, COL.STATUS_ADMIN_1, 1, 3).setValues([[decision, note, nowIso]]);
-  } else {
+  } else if (resolvedRole === 'admin_2') {
+    if (status1 !== 'PENDING' || status2 !== 'PENDING') {
+      throw new Error('Klaim ini sudah melewati tahap pemeriksaan Admin HRGA.');
+    }
     status2 = decision;
     sheet.getRange(rowNum, COL.STATUS_ADMIN_2, 1, 3).setValues([[decision, note, nowIso]]);
+  } else {
+    throw new Error('Anda tidak memiliki izin untuk memutuskan klaim reimbursement.');
   }
 
   const overall = computeOverallStatus_(status1, status2);
@@ -742,6 +751,16 @@ function handleAdminDecision_(ss, cfg, resolvedRole, payload) {
   sheet.getRange(rowNum, COL.OVERALL_STATUS).setValue(overall);
 
   const empEmail = String(row[COL.EMPLOYEE_EMAIL - 1] || '').trim();
+  if (resolvedRole === 'admin_2' && decision === 'APPROVED') {
+    notifyAdminSafe_(cfg.admin_1_email, {
+      subject: '[People Space] Klaim Eligible ' + claimId,
+      body:
+        'Admin HRGA menyetujui klaim berikut sebagai eligible. Klaim menunggu keputusan Finance:\n\n' +
+        '- ID Klaim: ' + claimId + '\n' +
+        '- Karyawan: ' + row[COL.EMPLOYEE_NAME - 1] + ' (' + empEmail + ')\n' +
+        '- Nominal: ' + formatIdr_(row[COL.AMOUNT - 1]) + '\n',
+    });
+  }
   if (empEmail && (overall === 'Disetujui' || overall === 'Ditolak')) {
     try {
       MailApp.sendEmail(
@@ -767,6 +786,11 @@ function handleGetReceiptPreview_(ss, authUser, resolvedRole, payload) {
 
   const row = sheet.getRange(rowNum, 1, 1, 21).getValues()[0];
   const ownerEmail = String(row[COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+  const status2 = String(row[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase().trim();
+
+  if (resolvedRole === 'admin_1' && status2 !== 'APPROVED') {
+    throw new Error('Finance hanya dapat melihat bukti klaim yang telah disetujui Admin HRGA.');
+  }
 
   const allowed =
     resolvedRole === 'super_admin' ||
@@ -1672,9 +1696,10 @@ function uploadBase64ToDrive_(folderId, base64Data, fileName, mimeType) {
 }
 
 function computeOverallStatus_(s1, s2) {
-  if (s1 === 'REJECTED') return 'Ditolak';
+  if (s1 === 'REJECTED' || s2 === 'REJECTED') return 'Ditolak';
   if (s1 === 'APPROVED') return 'Disetujui';
-  return 'Menunggu Tim Finance';
+  if (s2 === 'APPROVED') return 'Menunggu Tim Finance';
+  return 'Menunggu Admin HRGA';
 }
 
 function computeOvertimeOverallStatus_(sSup, sHr, supEmail) {
@@ -1732,15 +1757,10 @@ function formatIdr_(val) {
   return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
 }
 
-function notifyAdminsSafe_(cfg, emailData) {
-  const recipients = [cfg.admin_1_email, cfg.admin_2_email]
-    .filter(function (e) {
-      return e && String(e).indexOf('@') !== -1;
-    })
-    .join(',');
-  if (!recipients) return;
+function notifyAdminSafe_(recipient, emailData) {
+  if (!recipient || String(recipient).indexOf('@') === -1) return;
   try {
-    MailApp.sendEmail(recipients, emailData.subject, emailData.body);
+    MailApp.sendEmail(recipient, emailData.subject, emailData.body);
   } catch (err) {
     Logger.log('MailApp notification skipped: ' + err);
   }
@@ -1756,7 +1776,7 @@ function sendDailyPendingDigest() {
   claims.forEach(function (c) {
     if (c.overallStatus === 'Disetujui' || c.overallStatus === 'Ditolak') return;
     const item = c.id + ' — ' + c.employeeName + ' (' + formatIdr_(c.amount) + ')';
-    if (c.statusAdmin1 === 'PENDING') p1.push(item);
+    if (c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'APPROVED') p1.push(item);
     if (c.statusAdmin2 === 'PENDING' && c.statusAdmin1 === 'PENDING') p2.push(item);
   });
 
@@ -1770,7 +1790,7 @@ function sendDailyPendingDigest() {
   if (p2.length && cfg.admin_2_email) {
     MailApp.sendEmail(
       cfg.admin_2_email,
-      '[People Space] ' + p2.length + ' Klaim Menunggu Tinjauan Opsional Anda',
+      '[People Space] ' + p2.length + ' Klaim Menunggu Pemeriksaan Kelayakan Anda',
       'Halo ' + (cfg.admin_2_name || 'Mba Mia') + ',\n\n- ' + p2.join('\n- ')
     );
   }

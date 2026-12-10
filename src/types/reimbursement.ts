@@ -1,8 +1,7 @@
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export type OverallStatus =
-  | 'Menunggu'
-  | 'Menunggu Admin 1'
+  | 'Menunggu Admin HRGA'
   | 'Menunggu Tim Finance'
   | 'Disetujui'
   | 'Ditolak';
@@ -58,10 +57,10 @@ export interface ReimbursementClaim {
   receiptUrl: string;
   receiptName: string;
   receiptMime: string;
-  statusAdmin1: ApprovalStatus; // Finance (Mbak Mia)
+  statusAdmin1: ApprovalStatus; // Finance
   admin1Note: string;
   admin1ActedAt: string;
-  statusAdmin2: ApprovalStatus; // Admin 2 (Mas Akbar)
+  statusAdmin2: ApprovalStatus; // HRGA
   admin2Note: string;
   admin2ActedAt: string;
   overallStatus: OverallStatus;
