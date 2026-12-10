@@ -126,7 +126,19 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const selectAllInputRef = useRef<HTMLInputElement>(null);
 =======
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
+<<<<<<< HEAD
 >>>>>>> 0f1a155 (feat: merge pdf lampiran to overtime detail pdf)
+=======
+  const [selectedOvertimeIds, setSelectedOvertimeIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [bulkAction, setBulkAction] = useState<BulkOvertimeAction | null>(null);
+  const [bulkRejectNote, setBulkRejectNote] = useState('');
+  const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
+  const selectAllInputRef = useRef<HTMLInputElement>(null);
+>>>>>>> 9ece6d1 (feat: add select all overtime list)
 
   useEffect(() => {
     setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
@@ -293,8 +305,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
   const getOvertimePay = (o: OvertimeRecord): number =>
     o.overallStatus === 'Disetujui' &&
-    typeof o.totalBayaran === 'number' &&
-    Number.isFinite(o.totalBayaran)
+      typeof o.totalBayaran === 'number' &&
+      Number.isFinite(o.totalBayaran)
       ? o.totalBayaran
       : computeOvertimePay(o.durationHours, overtimeUmpJakarta);
 
@@ -322,8 +334,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         name: profile?.fullName || o.employeeName || email,
         meta: profile
           ? [profile.jobPosition, profile.organization, profile.branchName]
-              .filter(Boolean)
-              .join(' · ')
+            .filter(Boolean)
+            .join(' · ')
           : '',
         totalSubmissions: 0,
         approvedCount: 0,
@@ -503,25 +515,25 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> =
     mode === 'supervisor'
       ? [
-          {
-            value: 'NEEDS_MY_ACTION',
-            label: 'Menunggu Persetujuan',
-            title: 'Menunggu persetujuan Anda sebagai Atasan / Approver Overtime',
-          },
-          { value: 'ALL', label: 'Semua' },
-          { value: 'Disetujui', label: 'Disetujui' },
-          { value: 'REJECTED_ANY', label: 'Ditolak' },
-        ]
+        {
+          value: 'NEEDS_MY_ACTION',
+          label: 'Menunggu Persetujuan',
+          title: 'Menunggu persetujuan Anda sebagai Atasan / Approver Overtime',
+        },
+        { value: 'ALL', label: 'Semua' },
+        { value: 'Disetujui', label: 'Disetujui' },
+        { value: 'REJECTED_ANY', label: 'Ditolak' },
+      ]
       : [
-          { value: 'ALL', label: 'Semua' },
-          {
-            value: 'Menunggu Atasan',
-            label: 'Menunggu Atasan',
-            title: `Menunggu keputusan ${soleOvertimeApproverName}`,
-          },
-          { value: 'Disetujui', label: 'Disetujui' },
-          { value: 'REJECTED_ANY', label: 'Ditolak' },
-        ];
+        { value: 'ALL', label: 'Semua' },
+        {
+          value: 'Menunggu Atasan',
+          label: 'Menunggu Atasan',
+          title: `Menunggu keputusan ${soleOvertimeApproverName}`,
+        },
+        { value: 'Disetujui', label: 'Disetujui' },
+        { value: 'REJECTED_ANY', label: 'Ditolak' },
+      ];
 
   const viewModeOptions: Array<SegmentedTabOption<'list' | 'recap'>> = [
     { value: 'list', label: 'Daftar Pengajuan' },
@@ -574,11 +586,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         ) : mode === 'supervisor' ? (
           <>
             <div
-              className={`rounded-lg border px-4 sm:px-5 py-3.5 sm:py-4 ${
-                metrics.myQueueCount > 0
+              className={`rounded-lg border px-4 sm:px-5 py-3.5 sm:py-4 ${metrics.myQueueCount > 0
                   ? 'border-[#ef8423]/45 bg-[#fde7c2]/55'
                   : 'border-slate-200 bg-white'
-              }`}
+                }`}
             >
               <p className="text-xs font-medium text-[#272422]">
                 {isSoleOvertimeApprover
@@ -666,11 +677,18 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       {bulkResult && (
         <div
           role={bulkResult.failures.length > 0 || bulkResult.error ? 'alert' : 'status'}
+<<<<<<< HEAD
           className={`rounded-md border px-4 py-3 text-xs ${
             bulkResult.failures.length > 0 || bulkResult.error
               ? 'border-amber-200 bg-amber-50 text-amber-900'
               : 'border-green-200 bg-green-50 text-green-800'
           }`}
+=======
+          className={`rounded-md border px-4 py-3 text-xs ${bulkResult.failures.length > 0 || bulkResult.error
+              ? 'border-amber-200 bg-amber-50 text-amber-900'
+              : 'border-green-200 bg-green-50 text-green-800'
+            }`}
+>>>>>>> 9ece6d1 (feat: add select all overtime list)
         >
           {bulkResult.error ? (
             <p>{bulkResult.error}</p>
@@ -883,10 +901,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         )}
 
         {isLoading ||
-        (isRefreshing &&
-          (viewMode === 'recap' && showEmployeeCol
-            ? employeeRecap.length === 0
-            : filteredOvertimes.length === 0)) ? (
+          (isRefreshing &&
+            (viewMode === 'recap' && showEmployeeCol
+              ? employeeRecap.length === 0
+              : filteredOvertimes.length === 0)) ? (
           <div className="p-6 space-y-3">
             {[1, 2, 3, 4].map((row) => (
               <div
@@ -1134,8 +1152,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                             {overtime.statusSupervisor === 'APPROVED'
                               ? 'Disetujui'
                               : overtime.statusSupervisor === 'REJECTED'
-                              ? 'Ditolak'
-                              : 'Menunggu'}
+                                ? 'Ditolak'
+                                : 'Menunggu'}
                           </strong>
                         </span>
                       </div>
@@ -1159,11 +1177,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => onInspectOvertime(overtime)}
-                          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                            actionNeeded
+                          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${actionNeeded
                               ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
                               : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>
@@ -1235,12 +1252,12 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     );
                     const hrMeta = profile
                       ? [
-                          profile.jobPosition,
-                          profile.organization,
-                          profile.branchName,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
+                        profile.jobPosition,
+                        profile.organization,
+                        profile.branchName,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
                       : '';
                     const supProfile = overtime.supervisorEmail
                       ? userByEmail.get(overtime.supervisorEmail.toLowerCase())
@@ -1312,7 +1329,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                           {typeof overtime.requestedDurationHours === 'number' &&
                             Math.abs(
                               overtime.requestedDurationHours -
-                                overtime.durationHours
+                              overtime.durationHours
                             ) >= 0.0005 && (
                               <p className="text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
                                 Diajukan:{' '}
@@ -1381,11 +1398,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => onInspectOvertime(overtime)}
-                              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                actionNeeded
+                              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${actionNeeded
                                   ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
                                   : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
-                              }`}
+                                }`}
                             >
                               <Eye className="h-3.5 w-3.5" />
                               <span>
@@ -1422,16 +1438,26 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               ? 'Konfirmasi Persetujuan Overtime'
               : 'Konfirmasi Penolakan Overtime'
           }
+<<<<<<< HEAD
           description={`Anda akan ${
             bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
           } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
+=======
+          description={`Anda akan ${bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
+            } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
+>>>>>>> 9ece6d1 (feat: add select all overtime list)
           details={[
             { label: 'Jumlah pengajuan', value: String(selectedOvertimes.length) },
             { label: 'Tahap', value: 'Persetujuan Atasan' },
           ]}
+<<<<<<< HEAD
           confirmLabel={`${
             bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
           } ${selectedOvertimes.length} pengajuan`}
+=======
+          confirmLabel={`${bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
+            } ${selectedOvertimes.length} pengajuan`}
+>>>>>>> 9ece6d1 (feat: add select all overtime list)
           variant={bulkAction === 'APPROVED' ? 'success' : 'danger'}
           isLoading={isBulkProcessing}
           onConfirm={handleConfirmBulkAction}
