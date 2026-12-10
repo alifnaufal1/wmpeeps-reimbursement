@@ -684,13 +684,15 @@ function MainApp() {
       {/* Left Sidebar (#0a172e Midnight Navy): slide-over drawer on mobile, collapsible sidebar on desktop */}
       {(isSidebarOpen || isMobileMenuOpen) && (
         <aside
-          className={`${isMobileMenuOpen
+          className={`${
+            isMobileMenuOpen
               ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
               : 'hidden'
-            } ${isSidebarOpen
-              ? 'md:static md:flex md:w-[320px] md:shadow-none'
+          } ${
+            isSidebarOpen
+              ? 'md:sticky md:top-0 md:h-screen md:flex md:w-[320px] md:overflow-hidden md:shadow-none'
               : 'md:hidden'
-            } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
+          } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
         >
           <div>
             <div className="border-b border-white/10 px-5 py-4 flex items-center justify-between gap-3">
