@@ -58,6 +58,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
     'APPROVED' | 'REJECTED' | null
   >(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     setRejectMode(false);
@@ -177,12 +178,19 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
 
   const handleDownloadPdf = async () => {
     setIsDownloadingPdf(true);
+    setPdfDownloadError(null);
     try {
       await downloadClaimPdf({
         claim,
         employeeProfile: employeeProfile || null,
         scriptUrl,
       });
+    } catch (error) {
+      setPdfDownloadError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunduh PDF reimbursement.'
+      );
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -240,6 +248,15 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               </button>
             </div>
           </div>
+
+          {pdfDownloadError && (
+            <p
+              role="alert"
+              className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 sm:px-6"
+            >
+              {pdfDownloadError}
+            </p>
+          )}
 
           {/* Body Split */}
           <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
