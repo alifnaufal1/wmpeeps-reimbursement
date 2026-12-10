@@ -114,7 +114,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
-<<<<<<< HEAD
   const [selectedOvertimeIds, setSelectedOvertimeIds] = useState<Set<string>>(
     new Set()
   );
@@ -124,21 +123,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
   const selectAllInputRef = useRef<HTMLInputElement>(null);
-=======
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
-<<<<<<< HEAD
->>>>>>> 0f1a155 (feat: merge pdf lampiran to overtime detail pdf)
-=======
-  const [selectedOvertimeIds, setSelectedOvertimeIds] = useState<Set<string>>(
-    new Set()
-  );
-  const [bulkAction, setBulkAction] = useState<BulkOvertimeAction | null>(null);
-  const [bulkRejectNote, setBulkRejectNote] = useState('');
-  const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
-  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
-  const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
-  const selectAllInputRef = useRef<HTMLInputElement>(null);
->>>>>>> 9ece6d1 (feat: add select all overtime list)
 
   useEffect(() => {
     setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
@@ -677,18 +662,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       {bulkResult && (
         <div
           role={bulkResult.failures.length > 0 || bulkResult.error ? 'alert' : 'status'}
-<<<<<<< HEAD
           className={`rounded-md border px-4 py-3 text-xs ${
             bulkResult.failures.length > 0 || bulkResult.error
               ? 'border-amber-200 bg-amber-50 text-amber-900'
               : 'border-green-200 bg-green-50 text-green-800'
           }`}
-=======
-          className={`rounded-md border px-4 py-3 text-xs ${bulkResult.failures.length > 0 || bulkResult.error
-              ? 'border-amber-200 bg-amber-50 text-amber-900'
-              : 'border-green-200 bg-green-50 text-green-800'
-            }`}
->>>>>>> 9ece6d1 (feat: add select all overtime list)
         >
           {bulkResult.error ? (
             <p>{bulkResult.error}</p>
@@ -1438,26 +1416,16 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               ? 'Konfirmasi Persetujuan Overtime'
               : 'Konfirmasi Penolakan Overtime'
           }
-<<<<<<< HEAD
           description={`Anda akan ${
             bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
           } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
-=======
-          description={`Anda akan ${bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
-            } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
->>>>>>> 9ece6d1 (feat: add select all overtime list)
           details={[
             { label: 'Jumlah pengajuan', value: String(selectedOvertimes.length) },
             { label: 'Tahap', value: 'Persetujuan Atasan' },
           ]}
-<<<<<<< HEAD
           confirmLabel={`${
             bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
           } ${selectedOvertimes.length} pengajuan`}
-=======
-          confirmLabel={`${bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
-            } ${selectedOvertimes.length} pengajuan`}
->>>>>>> 9ece6d1 (feat: add select all overtime list)
           variant={bulkAction === 'APPROVED' ? 'success' : 'danger'}
           isLoading={isBulkProcessing}
           onConfirm={handleConfirmBulkAction}
