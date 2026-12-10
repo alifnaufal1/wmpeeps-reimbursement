@@ -175,7 +175,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     .trim();
   const hasSup = Boolean(
     effectiveSupEmail &&
-      effectiveSupEmail !== overtime.employeeEmail.toLowerCase().trim()
+    effectiveSupEmail !== overtime.employeeEmail.toLowerCase().trim()
   );
   const matchesSupervisor =
     !isFinanceOnly &&
@@ -211,7 +211,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
   const requestedHours =
     typeof overtime.requestedDurationHours === 'number' &&
-    Number.isFinite(overtime.requestedDurationHours)
+      Number.isFinite(overtime.requestedDurationHours)
       ? overtime.requestedDurationHours
       : overtime.durationHours;
   const requestedSeconds = getOvertimeSeconds(
@@ -339,8 +339,8 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
   const displayedPay =
     overtime.overallStatus === 'Disetujui' &&
-    typeof overtime.totalBayaran === 'number' &&
-    Number.isFinite(overtime.totalBayaran)
+      typeof overtime.totalBayaran === 'number' &&
+      Number.isFinite(overtime.totalBayaran)
       ? overtime.totalBayaran
       : computeOvertimePay(overtime.durationHours, overtimeUmpJakarta);
 
@@ -635,10 +635,10 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                               Total:{' '}
                               {parsedDuration
                                 ? `${formatDurationFromSeconds(
-                                    parsedDuration.totalSeconds
-                                  )} (${formatHoursCompact(
-                                    parsedDuration.hoursFloat
-                                  )})`
+                                  parsedDuration.totalSeconds
+                                )} (${formatHoursCompact(
+                                  parsedDuration.hoursFloat
+                                )})`
                                 : '-'}
                             </span>
                             <span className="font-mono font-semibold text-[#033367] tabular-nums">
@@ -757,7 +757,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                         {!overtime.evidenceFileId && !overtime.evidenceUrl
                           ? 'Pengajuan overtime ini dikirim tanpa lampiran bukti.'
                           : previewError ||
-                            'Format dokumen ini dapat dibuka langsung melalui Google Drive.'}
+                          'Format dokumen ini dapat dibuka langsung melalui Google Drive.'}
                       </p>
                     </div>
                     {overtime.evidenceUrl && (
@@ -796,13 +796,13 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
           { label: 'Karyawan', value: overtime.employeeName },
           ...(pendingDecision === 'APPROVED' && isDurationAdjustedInForm
             ? [
-                {
-                  label: 'Durasi Diajukan',
-                  value: `${formatDurationFromSeconds(
-                    requestedSeconds
-                  )} (${formatHoursCompact(requestedHours)})`,
-                },
-              ]
+              {
+                label: 'Durasi Diajukan',
+                value: `${formatDurationFromSeconds(
+                  requestedSeconds
+                )} (${formatHoursCompact(requestedHours)})`,
+              },
+            ]
             : []),
           {
             label:
@@ -810,20 +810,20 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
             value:
               pendingDecision === 'APPROVED'
                 ? `${formatDurationFromSeconds(
-                    effectiveApprovedSeconds
-                  )} (${formatHoursCompact(effectiveApprovedHours)})`
+                  effectiveApprovedSeconds
+                )} (${formatHoursCompact(effectiveApprovedHours)})`
                 : `${formatOvertimeDuration(
-                    overtime.durationHours,
-                    overtime.durationMinutes
-                  )} (${formatHoursCompact(overtime.durationHours)})`,
+                  overtime.durationHours,
+                  overtime.durationMinutes
+                )} (${formatHoursCompact(overtime.durationHours)})`,
           },
           ...(pendingDecision === 'APPROVED'
             ? [
-                {
-                  label: 'Estimasi Bayaran',
-                  value: formatRupiah(estimatedAdjustedPay),
-                },
-              ]
+              {
+                label: 'Estimasi Bayaran',
+                value: formatRupiah(estimatedAdjustedPay),
+              },
+            ]
             : []),
           ...(decisionNote.trim()
             ? [{ label: 'Catatan', value: decisionNote.trim() }]

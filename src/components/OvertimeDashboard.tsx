@@ -124,15 +124,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
   const selectAllInputRef = useRef<HTMLInputElement>(null);
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
-  const [selectedOvertimeIds, setSelectedOvertimeIds] = useState<Set<string>>(
-    new Set()
-  );
-  const [bulkAction, setBulkAction] = useState<BulkOvertimeAction | null>(null);
-  const [bulkRejectNote, setBulkRejectNote] = useState('');
-  const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
-  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
-  const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
-  const selectAllInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
@@ -581,8 +572,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           <>
             <div
               className={`rounded-lg border px-4 sm:px-5 py-3.5 sm:py-4 ${metrics.myQueueCount > 0
-                  ? 'border-[#ef8423]/45 bg-[#fde7c2]/55'
-                  : 'border-slate-200 bg-white'
+                ? 'border-[#ef8423]/45 bg-[#fde7c2]/55'
+                : 'border-slate-200 bg-white'
                 }`}
             >
               <p className="text-xs font-medium text-[#272422]">
@@ -1165,8 +1156,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                           type="button"
                           onClick={() => onInspectOvertime(overtime)}
                           className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${actionNeeded
-                              ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
-                              : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
+                            ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
+                            : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
                             }`}
                         >
                           <Eye className="h-3.5 w-3.5" />
@@ -1386,8 +1377,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                               type="button"
                               onClick={() => onInspectOvertime(overtime)}
                               className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${actionNeeded
-                                  ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
-                                  : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
+                                ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
+                                : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
                                 }`}
                             >
                               <Eye className="h-3.5 w-3.5" />
