@@ -58,6 +58,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+  const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     setFilter(getDefaultFilter(role));
@@ -79,12 +80,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     profile?: WhitelistUser
   ) => {
     setDownloadingPdfId(claim.id);
+    setPdfDownloadError(null);
     try {
       await downloadClaimPdf({
         claim,
         employeeProfile: profile || null,
         scriptUrl,
       });
+    } catch (error) {
+      setPdfDownloadError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunduh PDF reimbursement.'
+      );
     } finally {
       setDownloadingPdfId(null);
     }
@@ -214,6 +222,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      {pdfDownloadError && (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700"
+        >
+          {pdfDownloadError}
+        </p>
+      )}
+
       {/* Admin KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div

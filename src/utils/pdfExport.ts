@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { PDFDocument } from 'pdf-lib';
 import { getVerifiedIdToken } from '../services/firebaseAuth';
 import {
   fetchOvertimeEvidencePreview,
@@ -54,6 +55,24 @@ function getImageDimensions(
     img.onerror = () => reject(new Error('Gagal memuat dimensi gambar.'));
     img.src = dataUrl;
   });
+}
+
+function downloadPdfBytes(bytes: Uint8Array, filename: string): void {
+  const pdfBuffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(pdfBuffer).set(bytes);
+  const objectUrl = URL.createObjectURL(
+    new Blob([pdfBuffer], { type: 'application/pdf' })
+  );
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
 }
 
 function overallStatusPdfLabel(status: ReimbursementClaim['overallStatus']): string {
@@ -416,9 +435,38 @@ export async function downloadClaimPdf({
     }
   }
 
+  let receiptPdf: PDFDocument | null = null;
+  if (claim.receiptMime === 'application/pdf') {
+    if (!scriptUrl) {
+      throw new Error(
+        'Lampiran PDF tidak dapat digabungkan karena URL Apps Script belum tersedia.'
+      );
+    }
+
+    const idToken = await getVerifiedIdToken();
+    const preview = await fetchReceiptPreview(scriptUrl, idToken, claim.id);
+    if (preview.externalOnly || !preview.objectUrl) {
+      throw new Error(
+        'Lampiran PDF tidak dapat dimuat untuk digabungkan. Silakan akses lampiran melalui tautan bukti.'
+      );
+    }
+
+    try {
+      const response = await fetch(preview.objectUrl);
+      if (!response.ok) {
+        throw new Error('Gagal mengunduh lampiran PDF reimbursement.');
+      }
+      receiptPdf = await PDFDocument.load(await response.arrayBuffer());
+    } finally {
+      URL.revokeObjectURL(preview.objectUrl);
+    }
+  }
+
   // Footer
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
+  const detailPageCount = doc.getNumberOfPages();
+  const totalPages =
+    detailPageCount + (receiptPdf ? receiptPdf.getPageCount() : 0);
+  for (let p = 1; p <= detailPageCount; p++) {
     doc.setPage(p);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
@@ -436,7 +484,25 @@ export async function downloadClaimPdf({
     );
   }
 
-  doc.save(`Reimbursement-${claim.id}.pdf`);
+  const filename = `Reimbursement-${claim.id}.pdf`;
+  if (!receiptPdf) {
+    doc.save(filename);
+    return;
+  }
+
+  const detailPdf = await PDFDocument.load(doc.output('arraybuffer'));
+  const mergedPdf = await PDFDocument.create();
+  const detailPages = await mergedPdf.copyPages(
+    detailPdf,
+    detailPdf.getPageIndices()
+  );
+  const receiptPages = await mergedPdf.copyPages(
+    receiptPdf,
+    receiptPdf.getPageIndices()
+  );
+  [...detailPages, ...receiptPages].forEach((page) => mergedPdf.addPage(page));
+
+  downloadPdfBytes(await mergedPdf.save(), filename);
 }
 
 export async function downloadOvertimePdf({
