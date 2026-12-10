@@ -58,6 +58,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
     'APPROVED' | 'REJECTED' | null
   >(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     setRejectMode(false);
@@ -126,7 +127,11 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
     : null;
 
   const activeAdminName =
-    activeAdminSlot === 'admin_1' ? admin1Name : admin2Name;
+    activeAdminSlot === 'admin_1'
+      ? admin1Name.toLowerCase() === 'tim finance'
+        ? 'Admin Finance'
+        : admin1Name
+      : admin2Name;
 
   const myCurrentStatus =
     activeAdminSlot === 'admin_1'
@@ -173,14 +178,19 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
 
   const handleDownloadPdf = async () => {
     setIsDownloadingPdf(true);
+    setPdfDownloadError(null);
     try {
       await downloadClaimPdf({
         claim,
         employeeProfile: employeeProfile || null,
-        admin1Name,
-        admin2Name,
         scriptUrl,
       });
+    } catch (error) {
+      setPdfDownloadError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunduh PDF reimbursement.'
+      );
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -238,6 +248,15 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               </button>
             </div>
           </div>
+
+          {pdfDownloadError && (
+            <p
+              role="alert"
+              className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 sm:px-6"
+            >
+              {pdfDownloadError}
+            </p>
+          )}
 
           {/* Body Split */}
           <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
@@ -303,11 +322,11 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        Finance ({admin1Name})
+                        Admin Finance
                       </span>
                       <AdminApprovalCell
                         status={claim.statusAdmin1}
-                        adminLabel={admin1Name}
+                        adminLabel="Admin Finance"
                       />
                     </div>
                     {claim.admin1Note && (
@@ -325,11 +344,11 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                   <div className="rounded-md border border-slate-200 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#033367]">
-                        Admin 2 ({admin2Name}) · Opsional
+                        Admin HRGA ({admin2Name}) · Opsional
                       </span>
                       <AdminApprovalCell
                         status={claim.statusAdmin2}
-                        adminLabel={admin2Name}
+                        adminLabel="Admin HRGA"
                       />
                     </div>
                     {claim.admin2Note && (
@@ -356,13 +375,13 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
 
                   {activeAdminSlot === 'admin_2' && !isFinalizedByAdmin1 && (
                     <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
-                      Tinjauan Admin 2 bersifat <strong>opsional</strong> (bukan keputusan akhir). Keputusan akhir pencairan tetap ditentukan oleh Finance ({admin1Name}).
+                      Tinjauan Admin HRGA bersifat <strong>opsional</strong> (bukan keputusan akhir). Keputusan akhir pencairan tetap ditentukan oleh Admin Finance.
                     </div>
                   )}
 
                   {activeAdminSlot === 'admin_2' && isFinalizedByAdmin1 ? (
                     <div className="rounded-md bg-[#fde7c2] px-3.5 py-2.5 text-xs text-[#272422] leading-relaxed">
-                      Sudah diputuskan oleh {admin1Name} (<strong>{claim.overallStatus}</strong>).
+                      Sudah diputuskan oleh Admin Finance (<strong>{claim.overallStatus}</strong>).
                     </div>
                   ) : (
                     <>
@@ -521,11 +540,11 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
         description={
           pendingDecision === 'APPROVED'
             ? activeAdminSlot === 'admin_1'
-              ? `Anda akan menyetujui klaim ini sebagai Finance. Status klaim langsung menjadi Disetujui tanpa perlu menunggu ${admin2Name}.`
-              : `Anda akan menandai klaim ini disetujui oleh Admin 2. Status akhir tetap menunggu keputusan Finance (${admin1Name}).`
+              ? `Anda akan menyetujui klaim ini sebagai Admin Finance. Status klaim langsung menjadi Disetujui tanpa perlu menunggu Admin HRGA.`
+              : `Anda akan menandai klaim ini disetujui oleh Admin HRGA. Status akhir tetap menunggu keputusan Admin Finance.`
             : activeAdminSlot === 'admin_1'
-            ? `Anda akan menolak klaim ini sebagai Finance. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
-            : `Anda akan menandai penolakan sebagai Admin 2. Status akhir tetap menunggu keputusan Finance (${admin1Name}).`
+            ? `Anda akan menolak klaim ini sebagai Admin Finance. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
+            : `Anda akan menandai penolakan sebagai Admin HRGA. Status akhir tetap menunggu keputusan Admin Finance.`
         }
         details={[
           { label: 'ID Klaim', value: claim.id },
