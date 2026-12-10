@@ -124,6 +124,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
   const selectAllInputRef = useRef<HTMLInputElement>(null);
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
+  const [selectedOvertimeIds, setSelectedOvertimeIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [bulkAction, setBulkAction] = useState<BulkOvertimeAction | null>(null);
+  const [bulkRejectNote, setBulkRejectNote] = useState('');
+  const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
+  const selectAllInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
