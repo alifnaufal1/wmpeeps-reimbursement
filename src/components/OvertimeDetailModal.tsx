@@ -80,11 +80,13 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     'APPROVED' | 'REJECTED' | null
   >(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     setRejectMode(false);
     setDecisionNote('');
     setNoteError(null);
+    setPdfDownloadError(null);
     if (overtime) {
       const totalSec = getOvertimeSeconds(
         overtime.durationHours,
@@ -314,6 +316,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
   const handleDownloadPdf = async () => {
     setIsDownloadingPdf(true);
+    setPdfDownloadError(null);
     try {
       await downloadOvertimePdf({
         overtime,
@@ -323,6 +326,12 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         overtimeUmpJakarta,
         scriptUrl,
       });
+    } catch (error) {
+      setPdfDownloadError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal mengunduh PDF overtime.'
+      );
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -386,6 +395,15 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
               </button>
             </div>
           </div>
+
+          {pdfDownloadError && (
+            <p
+              role="alert"
+              className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 sm:px-6"
+            >
+              {pdfDownloadError}
+            </p>
+          )}
 
           <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
             <div className="lg:col-span-5 p-4 sm:p-6 space-y-5 sm:space-y-6">

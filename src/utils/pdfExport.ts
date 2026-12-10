@@ -847,8 +847,41 @@ export async function downloadOvertimePdf({
     }
   }
 
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
+  let evidencePdf: PDFDocument | null = null;
+  if (overtime.evidenceMime === 'application/pdf') {
+    if (!scriptUrl) {
+      throw new Error(
+        'Lampiran PDF overtime tidak dapat digabungkan karena URL Apps Script belum tersedia.'
+      );
+    }
+
+    const idToken = await getVerifiedIdToken();
+    const preview = await fetchOvertimeEvidencePreview(
+      scriptUrl,
+      idToken,
+      overtime.id
+    );
+    if (preview.externalOnly || !preview.objectUrl) {
+      throw new Error(
+        'Lampiran PDF overtime tidak dapat dimuat untuk digabungkan. Silakan akses lampiran melalui tautan bukti.'
+      );
+    }
+
+    try {
+      const response = await fetch(preview.objectUrl);
+      if (!response.ok) {
+        throw new Error('Gagal mengunduh lampiran PDF overtime.');
+      }
+      evidencePdf = await PDFDocument.load(await response.arrayBuffer());
+    } finally {
+      URL.revokeObjectURL(preview.objectUrl);
+    }
+  }
+
+  const detailPageCount = doc.getNumberOfPages();
+  const totalPages =
+    detailPageCount + (evidencePdf ? evidencePdf.getPageCount() : 0);
+  for (let p = 1; p <= detailPageCount; p++) {
     doc.setPage(p);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
@@ -866,5 +899,23 @@ export async function downloadOvertimePdf({
     );
   }
 
-  doc.save(`Overtime-${overtime.id}.pdf`);
+  const filename = `Overtime-${overtime.id}.pdf`;
+  if (!evidencePdf) {
+    doc.save(filename);
+    return;
+  }
+
+  const detailPdf = await PDFDocument.load(doc.output('arraybuffer'));
+  const mergedPdf = await PDFDocument.create();
+  const detailPages = await mergedPdf.copyPages(
+    detailPdf,
+    detailPdf.getPageIndices()
+  );
+  const evidencePages = await mergedPdf.copyPages(
+    evidencePdf,
+    evidencePdf.getPageIndices()
+  );
+  [...detailPages, ...evidencePages].forEach((page) => mergedPdf.addPage(page));
+
+  downloadPdfBytes(await mergedPdf.save(), filename);
 }
