@@ -710,7 +710,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           </div>
         )}
         <div className="flex flex-col gap-3 border-b border-slate-200 px-4 sm:px-5 py-3.5 sm:py-4">
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 xl:flex-row xl:flex-nowrap xl:items-center xl:justify-between">
             {viewMode === 'list' ? (
               <SegmentedTabs
                 options={filterButtons}
@@ -730,7 +730,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 xl:flex-nowrap xl:shrink-0">
               {showEmployeeCol && (
                 <SegmentedTabs
                   options={viewModeOptions}
@@ -760,7 +760,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                   value={employeeFilter}
                   onChange={(e) => setEmployeeFilter(e.target.value)}
                   aria-label="Filter karyawan"
-                  className="w-full sm:w-auto sm:max-w-[200px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                  className="w-full sm:w-auto sm:max-w-[200px] xl:max-w-[176px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
                 >
                   <option value="ALL">Semua Karyawan</option>
                   {employeeOptions.map((emp) => (
@@ -771,7 +771,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 </select>
               )}
 
-              <div className="relative w-full sm:w-64">
+              <div className="relative w-full sm:w-64 xl:w-48">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -798,7 +798,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     )
                   }
                   disabled={filteredOvertimes.length === 0}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap w-full sm:w-auto"
+                  className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Ekspor CSV</span>
