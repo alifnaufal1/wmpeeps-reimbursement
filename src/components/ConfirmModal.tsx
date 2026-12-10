@@ -6,6 +6,7 @@ interface ConfirmModalProps {
   title: string;
   description: string;
   details?: Array<{ label: string; value: string }>;
+  children?: React.ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   variant?: 'primary' | 'danger' | 'success';
@@ -19,6 +20,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   title,
   description,
   details,
+  children,
   confirmLabel,
   cancelLabel = 'Batal',
   variant = 'primary',
@@ -88,6 +90,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
               ))}
             </div>
           )}
+
+          {children}
         </div>
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 sm:gap-3 border-t border-slate-200 px-4 sm:px-6 py-3.5 sm:py-4">
