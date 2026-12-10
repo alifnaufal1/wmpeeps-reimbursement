@@ -81,9 +81,9 @@ function overallStatusPdfLabel(status: ReimbursementClaim['overallStatus']): str
       return 'DISETUJUI';
     case 'Ditolak':
       return 'DITOLAK';
+    case 'Menunggu Admin HRGA':
+      return 'MENUNGGU ADMIN HRGA';
     case 'Menunggu Tim Finance':
-    case 'Menunggu Admin 1':
-    default:
       return 'MENUNGGU ADMIN FINANCE';
   }
 }
@@ -96,11 +96,10 @@ function overallStatusColor(
       return [22, 163, 74];
     case 'Ditolak':
       return [220, 38, 38];
-    case 'Menunggu Tim Finance':
-    case 'Menunggu Admin 1':
-      return [3, 51, 103];
-    default:
+    case 'Menunggu Admin HRGA':
       return [217, 119, 6];
+    case 'Menunggu Tim Finance':
+      return [3, 51, 103];
   }
 }
 

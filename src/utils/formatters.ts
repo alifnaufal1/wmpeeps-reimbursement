@@ -43,15 +43,17 @@ export function formatDateTimeId(dateStr: string): string {
 
 export function computeOverallStatus(
   statusAdmin1: ApprovalStatus,
-  _statusAdmin2?: ApprovalStatus
+  statusAdmin2: ApprovalStatus
 ): OverallStatus {
-  if (statusAdmin1 === 'REJECTED') {
+  if (statusAdmin1 === 'REJECTED' || statusAdmin2 === 'REJECTED') {
     return 'Ditolak';
   }
   if (statusAdmin1 === 'APPROVED') {
     return 'Disetujui';
   }
-  return 'Menunggu Tim Finance';
+  return statusAdmin2 === 'APPROVED'
+    ? 'Menunggu Tim Finance'
+    : 'Menunggu Admin HRGA';
 }
 
 export function computeOvertimeOverallStatus(
@@ -245,8 +247,7 @@ export function exportClaimsToCsv(claims: ReimbursementClaim[]): void {
 
   const rows = claims.map((c) => {
     const overallStatus =
-      c.overallStatus === 'Menunggu Tim Finance' ||
-      c.overallStatus === 'Menunggu Admin 1'
+      c.overallStatus === 'Menunggu Tim Finance'
         ? 'Menunggu Admin Finance'
         : c.overallStatus;
 

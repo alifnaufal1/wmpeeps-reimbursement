@@ -14,7 +14,7 @@ interface EmployeeDashboardProps {
   onInspectClaim: (claim: ReimbursementClaim) => void;
 }
 
-type FilterOption = 'ALL' | 'Menunggu Tim Finance' | 'Disetujui' | 'Ditolak';
+type FilterOption = 'ALL' | 'Menunggu' | 'Disetujui' | 'Ditolak';
 
 export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   claims,
@@ -32,8 +32,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
     const totalCount = claims.length;
     const waitingCount = claims.filter(
       (c) =>
-        c.overallStatus === 'Menunggu' ||
-        c.overallStatus === 'Menunggu Admin 1' ||
+        c.overallStatus === 'Menunggu Admin HRGA' ||
         c.overallStatus === 'Menunggu Tim Finance'
     ).length;
     const approvedClaims = claims.filter((c) => c.overallStatus === 'Disetujui');
@@ -53,11 +52,10 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const filteredClaims = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return claims.filter((c) => {
-      if (statusFilter === 'Menunggu Tim Finance') {
+      if (statusFilter === 'Menunggu') {
         if (
-          c.overallStatus !== 'Menunggu Tim Finance' &&
-          c.overallStatus !== 'Menunggu Admin 1' &&
-          c.overallStatus !== 'Menunggu'
+          c.overallStatus !== 'Menunggu Admin HRGA' &&
+          c.overallStatus !== 'Menunggu Tim Finance'
         ) {
           return false;
         }
@@ -89,9 +87,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   const filterButtons: Array<SegmentedTabOption<FilterOption>> = [
     { value: 'ALL', label: 'Semua' },
     {
-      value: 'Menunggu Tim Finance',
-      label: 'Menunggu Admin Finance',
-      title: 'Menunggu keputusan akhir Admin Finance',
+      value: 'Menunggu',
+      label: 'Menunggu',
+      title: 'Pemeriksaan kelayakan HRGA lalu persetujuan Finance',
     },
     { value: 'Disetujui', label: 'Disetujui' },
     { value: 'Ditolak', label: 'Ditolak' },
@@ -265,7 +263,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         </strong>
                       </span>
                       <span>
-                        Admin HRGA (Opsional):{' '}
+                        Admin HRGA:{' '}
                         <strong className="text-[#0a172e]">
                           {claim.statusAdmin2 === 'APPROVED'
                             ? 'ACC'
@@ -301,7 +299,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                       Status Admin Finance
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">
-                      Status Admin HRGA (Opsional)
+                      Status Admin HRGA
                     </th>
                     <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
