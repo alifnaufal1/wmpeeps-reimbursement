@@ -392,6 +392,52 @@ function MainApp() {
     }
   };
 
+  const handleBulkOvertimeDecision = async (
+    overtimes: OvertimeRecord[],
+    decision: 'APPROVED' | 'REJECTED',
+    note: string
+  ) => {
+    if (!user) throw new Error('Sesi pengguna tidak tersedia.');
+
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      const failures: Array<{ overtimeId: string; message: string }> = [];
+      let succeeded = 0;
+
+      for (const overtime of overtimes) {
+        try {
+          await submitOvertimeDecision(
+            scriptUrl,
+            idToken,
+            overtime.id,
+            'supervisor',
+            decision,
+            note
+          );
+          succeeded += 1;
+        } catch (error) {
+          failures.push({
+            overtimeId: overtime.id,
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Gagal menyimpan keputusan overtime.',
+          });
+        }
+      }
+
+      if (succeeded > 0) {
+        await refreshWorkspace(scriptUrl, user);
+      }
+
+      return { succeeded, failures };
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
   const handleSaveConfig = async (nextConfig: AppConfig) => {
     if (!user) return;
     setIsMutating(true);
@@ -1024,6 +1070,7 @@ function MainApp() {
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
+              onBulkOvertimeDecision={handleBulkOvertimeDecision}
             />
           ) : activeTab === 'hr_overtime' && canViewHrOvertime ? (
             <OvertimeDashboard

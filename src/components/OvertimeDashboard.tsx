@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clock,
   Download,
@@ -25,6 +25,7 @@ import {
   getOvertimeSeconds,
 } from '../utils/formatters';
 import { downloadOvertimePdf } from '../utils/pdfExport';
+import { ConfirmModal } from './ConfirmModal';
 import { PaginationBar } from './PaginationBar';
 import { SegmentedTabOption, SegmentedTabs } from './SegmentedTabs';
 import { AdminApprovalCell, OvertimeOverallStatusText } from './StatusText';
@@ -44,6 +45,14 @@ interface OvertimeDashboardProps {
   isRefreshing?: boolean;
   onOpenNewOvertime?: () => void;
   onInspectOvertime: (overtime: OvertimeRecord) => void;
+  onBulkOvertimeDecision?: (
+    overtimes: OvertimeRecord[],
+    decision: 'APPROVED' | 'REJECTED',
+    note: string
+  ) => Promise<{
+    succeeded: number;
+    failures: Array<{ overtimeId: string; message: string }>;
+  }>;
 }
 
 type OvertimeFilter =
@@ -53,6 +62,15 @@ type OvertimeFilter =
   | 'Menunggu HR'
   | 'Disetujui'
   | 'REJECTED_ANY';
+
+type BulkOvertimeAction = 'APPROVED' | 'REJECTED';
+
+type BulkOvertimeResult = {
+  succeeded: number;
+  failures: Array<{ overtimeId: string; message: string }>;
+  decision?: BulkOvertimeAction;
+  error?: string;
+};
 
 function formatMonthLabelId(ym: string): string {
   const match = /^(\d{4})-(\d{2})$/.exec(ym);
@@ -78,6 +96,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   isRefreshing = false,
   onOpenNewOvertime,
   onInspectOvertime,
+  onBulkOvertimeDecision,
 }) => {
   const userByEmail = useMemo(() => {
     const map = new Map<string, WhitelistUser>();
@@ -95,6 +114,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+  const [selectedOvertimeIds, setSelectedOvertimeIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [bulkAction, setBulkAction] = useState<BulkOvertimeAction | null>(null);
+  const [bulkRejectNote, setBulkRejectNote] = useState('');
+  const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
+  const selectAllInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
@@ -335,6 +363,14 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     setCurrentPage(1);
   }, [filter, monthFilter, employeeFilter, searchQuery, pageSize, viewMode]);
 
+  useEffect(() => {
+    setSelectedOvertimeIds(new Set());
+    setBulkAction(null);
+    setBulkRejectNote('');
+    setBulkRejectError(null);
+    setBulkResult(null);
+  }, [mode, filter, monthFilter, employeeFilter, searchQuery, viewMode]);
+
   const totalPages = Math.max(
     1,
     Math.ceil(filteredOvertimes.length / pageSize)
@@ -344,6 +380,92 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     const start = (safePage - 1) * pageSize;
     return filteredOvertimes.slice(start, start + pageSize);
   }, [filteredOvertimes, safePage, pageSize]);
+  const selectableOvertimes =
+    mode === 'supervisor'
+      ? filteredOvertimes.filter(needsMyAction)
+      : [];
+  const selectedOvertimes = selectableOvertimes.filter((overtime) =>
+    selectedOvertimeIds.has(overtime.id)
+  );
+  const areAllSelectableSelected =
+    selectableOvertimes.length > 0 &&
+    selectedOvertimes.length === selectableOvertimes.length;
+
+  useEffect(() => {
+    if (selectAllInputRef.current) {
+      selectAllInputRef.current.indeterminate =
+        selectedOvertimes.length > 0 && !areAllSelectableSelected;
+    }
+  }, [selectedOvertimes.length, areAllSelectableSelected]);
+
+  const toggleOvertimeSelection = (overtimeId: string, selected: boolean) => {
+    setSelectedOvertimeIds((current) => {
+      const next = new Set(current);
+      if (selected) next.add(overtimeId);
+      else next.delete(overtimeId);
+      return next;
+    });
+  };
+
+  const toggleAllSelectableOvertimes = (selected: boolean) => {
+    setSelectedOvertimeIds(
+      selected
+        ? new Set(selectableOvertimes.map((overtime) => overtime.id))
+        : new Set()
+    );
+  };
+
+  const openBulkAction = (action: BulkOvertimeAction) => {
+    setBulkAction(action);
+    setBulkRejectNote('');
+    setBulkRejectError(null);
+    setBulkResult(null);
+  };
+
+  const handleConfirmBulkAction = async () => {
+    if (!bulkAction || selectedOvertimes.length === 0) return;
+    if (!onBulkOvertimeDecision) {
+      setBulkResult({
+        succeeded: 0,
+        failures: [],
+        error: 'Aksi massal tidak tersedia untuk akun ini.',
+      });
+      setBulkAction(null);
+      return;
+    }
+
+    const note = bulkRejectNote.trim();
+    if (bulkAction === 'REJECTED' && note.length < 4) {
+      setBulkRejectError('Alasan penolakan minimal 4 karakter.');
+      return;
+    }
+
+    setIsBulkProcessing(true);
+    setBulkRejectError(null);
+    try {
+      const result = await onBulkOvertimeDecision(
+        selectedOvertimes,
+        bulkAction,
+        note
+      );
+      setBulkResult({ ...result, decision: bulkAction });
+    } catch (error) {
+      setBulkResult({
+        succeeded: 0,
+        failures: [],
+        decision: bulkAction,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Gagal memproses keputusan overtime massal.',
+      });
+    } finally {
+      setIsBulkProcessing(false);
+      setBulkAction(null);
+      setBulkRejectNote('');
+      setSelectedOvertimeIds(new Set());
+    }
+  };
 
   const handleDownloadPdf = async (
     overtime: OvertimeRecord,
@@ -521,6 +643,45 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
         </div>
       </div>
 
+      {bulkResult && (
+        <div
+          role={bulkResult.failures.length > 0 || bulkResult.error ? 'alert' : 'status'}
+          className={`rounded-md border px-4 py-3 text-xs ${
+            bulkResult.failures.length > 0 || bulkResult.error
+              ? 'border-amber-200 bg-amber-50 text-amber-900'
+              : 'border-green-200 bg-green-50 text-green-800'
+          }`}
+        >
+          {bulkResult.error ? (
+            <p>{bulkResult.error}</p>
+          ) : (
+            <>
+              <p>
+                {bulkResult.decision === 'APPROVED'
+                  ? 'Persetujuan massal'
+                  : 'Penolakan massal'}{' '}
+                selesai: {bulkResult.succeeded} berhasil,{' '}
+                {bulkResult.failures.length} gagal.
+              </p>
+              {bulkResult.failures.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {bulkResult.failures.slice(0, 5).map((failure) => (
+                    <li key={failure.overtimeId}>
+                      {failure.overtimeId}: {failure.message}
+                    </li>
+                  ))}
+                  {bulkResult.failures.length > 5 && (
+                    <li>
+                      dan {bulkResult.failures.length - 5} kegagalan lainnya.
+                    </li>
+                  )}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* Main Card */}
       <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
         {isRefreshing && (
@@ -630,6 +791,66 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
             </div>
           </div>
         </div>
+
+        {mode === 'supervisor' &&
+          viewMode === 'list' &&
+          onBulkOvertimeDecision &&
+          selectableOvertimes.length > 0 &&
+          filter !== 'Disetujui' &&
+          filter !== 'REJECTED_ANY' && (
+            <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-4 sm:px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#272422]">
+                <input
+                  ref={selectAllInputRef}
+                  type="checkbox"
+                  checked={areAllSelectableSelected}
+                  onChange={(event) =>
+                    toggleAllSelectableOvertimes(event.target.checked)
+                  }
+                  disabled={
+                    selectableOvertimes.length === 0 ||
+                    isBulkProcessing ||
+                    isRefreshing
+                  }
+                  className="h-4 w-4 rounded border-slate-300 accent-[#033367]"
+                  aria-label="Pilih semua pengajuan yang menunggu persetujuan pada semua halaman"
+                />
+                <span>
+                  Pilih semua yang menunggu ({selectableOvertimes.length})
+                </span>
+              </label>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-slate-500">
+                  {selectedOvertimes.length} dipilih
+                </span>
+                <button
+                  type="button"
+                  onClick={() => openBulkAction('APPROVED')}
+                  disabled={
+                    selectedOvertimes.length === 0 ||
+                    isBulkProcessing ||
+                    isRefreshing
+                  }
+                  className="rounded-md bg-[#16A34A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-50"
+                >
+                  Setujui pilihan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBulkAction('REJECTED')}
+                  disabled={
+                    selectedOvertimes.length === 0 ||
+                    isBulkProcessing ||
+                    isRefreshing
+                  }
+                  className="rounded-md bg-[#DC2626] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
+                >
+                  Tolak pilihan
+                </button>
+              </div>
+            </div>
+          )}
 
         {isRefreshing && (
           <div
@@ -826,6 +1047,21 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
+                          {mode === 'supervisor' && actionNeeded && (
+                            <input
+                              type="checkbox"
+                              checked={selectedOvertimeIds.has(overtime.id)}
+                              onChange={(event) =>
+                                toggleOvertimeSelection(
+                                  overtime.id,
+                                  event.target.checked
+                                )
+                              }
+                              disabled={isBulkProcessing || isRefreshing}
+                              className="h-4 w-4 rounded border-slate-300 accent-[#033367]"
+                              aria-label={`Pilih pengajuan overtime ${overtime.id}`}
+                            />
+                          )}
                           <span className="font-mono font-semibold text-[#0a172e]">
                             {overtime.id}
                           </span>
@@ -997,15 +1233,34 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         className="transition-colors hover:bg-slate-50/80"
                       >
                         <td className="px-5 py-3 align-top whitespace-nowrap">
-                          <p className="font-mono font-semibold text-[#0a172e]">
-                            {overtime.id}
-                          </p>
-                          <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
-                            {formatDateId(overtime.overtimeDate)}
-                          </p>
-                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
-                            {overtime.startTime} – {overtime.endTime}
-                          </p>
+                          <div className="flex items-start gap-2">
+                            {mode === 'supervisor' && actionNeeded && (
+                              <input
+                                type="checkbox"
+                                checked={selectedOvertimeIds.has(overtime.id)}
+                                onChange={(event) =>
+                                  toggleOvertimeSelection(
+                                    overtime.id,
+                                    event.target.checked
+                                  )
+                                }
+                                disabled={isBulkProcessing || isRefreshing}
+                                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#033367]"
+                                aria-label={`Pilih pengajuan overtime ${overtime.id}`}
+                              />
+                            )}
+                            <div>
+                              <p className="font-mono font-semibold text-[#0a172e]">
+                                {overtime.id}
+                              </p>
+                              <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
+                                {formatDateId(overtime.overtimeDate)}
+                              </p>
+                              <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                                {overtime.startTime} – {overtime.endTime}
+                              </p>
+                            </div>
+                          </div>
                         </td>
 
                         {showEmployeeCol && (
@@ -1138,6 +1393,59 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           />
         )}
       </div>
+
+      {bulkAction && (
+        <ConfirmModal
+          open
+          title={
+            bulkAction === 'APPROVED'
+              ? 'Konfirmasi Persetujuan Overtime'
+              : 'Konfirmasi Penolakan Overtime'
+          }
+          description={`Anda akan ${
+            bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
+          } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
+          details={[
+            { label: 'Jumlah pengajuan', value: String(selectedOvertimes.length) },
+            { label: 'Tahap', value: 'Persetujuan Atasan' },
+          ]}
+          confirmLabel={`${
+            bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
+          } ${selectedOvertimes.length} pengajuan`}
+          variant={bulkAction === 'APPROVED' ? 'success' : 'danger'}
+          isLoading={isBulkProcessing}
+          onConfirm={handleConfirmBulkAction}
+          onCancel={() => setBulkAction(null)}
+        >
+          {bulkAction === 'REJECTED' && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="bulk-overtime-rejection-note"
+                className="block text-xs font-medium text-[#0a172e]"
+              >
+                Alasan penolakan
+              </label>
+              <textarea
+                id="bulk-overtime-rejection-note"
+                value={bulkRejectNote}
+                onChange={(event) => {
+                  setBulkRejectNote(event.target.value);
+                  setBulkRejectError(null);
+                }}
+                rows={3}
+                disabled={isBulkProcessing}
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none disabled:bg-slate-50"
+                placeholder="Tuliskan alasan yang akan diterapkan ke semua pengajuan terpilih."
+              />
+              {bulkRejectError && (
+                <p role="alert" className="text-xs text-red-600">
+                  {bulkRejectError}
+                </p>
+              )}
+            </div>
+          )}
+        </ConfirmModal>
+      )}
     </div>
   );
 };
