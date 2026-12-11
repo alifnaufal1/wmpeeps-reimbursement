@@ -6,6 +6,7 @@ import {
   FileDown,
   FilePlus2,
   Loader2,
+  Pencil,
   Search,
   Users,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ interface OvertimeDashboardProps {
   isLoading: boolean;
   isRefreshing?: boolean;
   onOpenNewOvertime?: () => void;
+  onEditOvertime?: (overtime: OvertimeRecord) => void;
   onInspectOvertime: (overtime: OvertimeRecord) => void;
   onBulkOvertimeDecision?: (
     overtimes: OvertimeRecord[],
@@ -95,6 +97,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   isLoading,
   isRefreshing = false,
   onOpenNewOvertime,
+  onEditOvertime,
   onInspectOvertime,
   onBulkOvertimeDecision,
 }) => {
@@ -1152,6 +1155,19 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                             </span>
                           </button>
                         )}
+                        {mode === 'employee' &&
+                          onEditOvertime &&
+                          overtime.statusSupervisor === 'PENDING' &&
+                          overtime.statusHr === 'PENDING' && (
+                            <button
+                              type="button"
+                              onClick={() => onEditOvertime(overtime)}
+                              className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] whitespace-nowrap"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              <span>Edit</span>
+                            </button>
+                          )}
                         <button
                           type="button"
                           onClick={() => onInspectOvertime(overtime)}
@@ -1373,6 +1389,19 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                                 </span>
                               </button>
                             )}
+                            {mode === 'employee' &&
+                              onEditOvertime &&
+                              overtime.statusSupervisor === 'PENDING' &&
+                              overtime.statusHr === 'PENDING' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditOvertime(overtime)}
+                                  className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] whitespace-nowrap"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                              )}
                             <button
                               type="button"
                               onClick={() => onInspectOvertime(overtime)}

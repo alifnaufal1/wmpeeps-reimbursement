@@ -97,9 +97,11 @@ const OVERTIME_HEADERS = [
   'overall_status',
   'total_bayaran',
   'requested_duration_hours',
+  'bank_name',
+  'bank_account_number',
 ];
 
-// Menyesuaikan kolom spreadsheet HR + kolom opsional Role, Active & Supervisor Email
+// Menyesuaikan kolom HR, akses overtime, dan rekening profil karyawan
 const USER_HEADERS = [
   'Full Name',
   'Organization',
@@ -110,6 +112,8 @@ const USER_HEADERS = [
   'Role',
   'Active',
   'Supervisor Email',
+  'Bank Name',
+  'Bank Account Number',
 ];
 
 const CONFIG_HEADERS = ['key', 'value'];
@@ -166,6 +170,8 @@ const OVT_COL = {
   OVERALL_STATUS: 23,
   TOTAL_BAYARAN: 24,
   REQUESTED_DURATION_HOURS: 25,
+  BANK_NAME: 26,
+  BANK_ACCOUNT_NUMBER: 27,
 };
 
 function onOpen() {
@@ -316,6 +322,13 @@ function doPost(e) {
       return jsonOut_(handleReviseClaim_(ss, cfg, authUser, payload));
     }
 
+    if (action === 'saveEmployeeBankProfile') {
+      if (resolvedRole !== 'karyawan') {
+        return jsonOut_({ ok: false, error: 'Hanya karyawan yang dapat mengubah rekening profilnya.' });
+      }
+      return jsonOut_(handleSaveEmployeeBankProfile_(ss, users, authUser, payload));
+    }
+
     if (action === 'getReceiptPreview') {
       return jsonOut_(handleGetReceiptPreview_(ss, authUser, resolvedRole, payload));
     }
@@ -329,6 +342,10 @@ function doPost(e) {
 
     if (action === 'submitOvertime') {
       return jsonOut_(handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload));
+    }
+
+    if (action === 'editOvertime') {
+      return jsonOut_(handleEditOvertime_(ss, cfg, authUser, resolvedRole, payload));
     }
 
     if (action === 'overtimeDecision') {
@@ -390,6 +407,13 @@ function getDefaultAdmin2Email_(cfg, users) {
     return u.active && u.role === 'admin_2' && u.email && u.email.indexOf('@') !== -1;
   });
   return found ? found.email : '';
+}
+
+function sanitizeUserBankDetails_(user) {
+  const safeUser = Object.assign({}, user);
+  delete safeUser.bankName;
+  delete safeUser.bankAccountNumber;
+  return safeUser;
 }
 
 function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
@@ -485,7 +509,7 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
       ok: true,
       bundle: {
         config: baseConfig,
-        users: users,
+        users: users.map(sanitizeUserBankDetails_),
         claims: canViewReimbursementAdmin
           ? isFinanceOnly
             ? allClaims.filter(function (c) {
@@ -527,7 +551,7 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
   }
   supervisedUsers.forEach(function (su) {
     if (!seenEmails[su.email]) {
-      visibleUsers.push(su);
+      visibleUsers.push(sanitizeUserBankDetails_(su));
       seenEmails[su.email] = true;
     }
   });
@@ -636,10 +660,10 @@ function handleReviseClaim_(ss, cfg, authUser, payload) {
   if (ownerEmail !== authUser.email) {
     throw new Error('Anda tidak memiliki izin untuk merevisi klaim milik karyawan lain.');
   }
-  const currentS1 = String(existing[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase();
-  const currentS2 = String(existing[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase();
-  if (currentS1 !== 'PENDING' || currentS2 === 'REJECTED') {
-    throw new Error('Klaim yang sudah diputuskan tidak dapat direvisi.');
+  const currentS1 = String(existing[COL.STATUS_ADMIN_1 - 1] || 'PENDING').toUpperCase().trim();
+  const currentS2 = String(existing[COL.STATUS_ADMIN_2 - 1] || 'PENDING').toUpperCase().trim();
+  if (currentS1 !== 'PENDING' || currentS2 !== 'PENDING') {
+    throw new Error('Klaim yang sudah diproses tidak dapat diedit.');
   }
 
   let receiptFileId = String(existing[COL.RECEIPT_FILE_ID - 1] || '');
@@ -863,8 +887,12 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload) 
   const startTime = String(payload.startTime || '').trim();
   const endTime = String(payload.endTime || '').trim();
   const reason = String(payload.reason || '').trim();
+  const bankName = String(payload.bankName || '').trim();
+  const bankAccountNumber = String(payload.bankAccountNumber || '').trim();
 
   if (!overtimeDate) throw new Error('Tanggal overtime wajib diisi.');
+  if (!bankName) throw new Error('Nama bank wajib diisi.');
+  if (!bankAccountNumber) throw new Error('Nomor rekening wajib diisi.');
   if (!reason || reason.length < 5) {
     throw new Error('Alasan / detail pekerjaan overtime wajib diisi minimal 5 karakter.');
   }
@@ -925,7 +953,8 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload) 
   sheet.getRange(targetRow, OVT_COL.DURATION_HOURS).setNumberFormat('0.00####');
   sheet.getRange(targetRow, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
   sheet.getRange(targetRow, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00####');
-  sheet.getRange(targetRow, 1, 1, 25).setValues([[
+  sheet.getRange(targetRow, OVT_COL.BANK_ACCOUNT_NUMBER).setNumberFormat('@');
+  sheet.getRange(targetRow, 1, 1, 27).setValues([[
     overtimeId,
     nowIso,
     nowIso,
@@ -951,6 +980,8 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload) 
     initialOverall,
     totalBayaran,
     dur.hours,
+    bankName,
+    bankAccountNumber,
   ]]);
 
   if (effectiveSupEmail && effectiveSupEmail.indexOf('@') !== -1) {
@@ -972,6 +1003,81 @@ function handleSubmitOvertime_(ss, cfg, users, authUser, resolvedRole, payload) 
   }
 
   return { ok: true, id: overtimeId };
+}
+
+function handleEditOvertime_(ss, cfg, authUser, resolvedRole, payload) {
+  if (resolvedRole !== 'karyawan') {
+    throw new Error('Hanya karyawan yang dapat mengedit pengajuan overtime miliknya.');
+  }
+  const overtimeId = String(payload.overtimeId || '').trim();
+  if (!overtimeId) throw new Error('ID overtime tidak valid.');
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  const rowNum = findClaimRowById_(sheet, overtimeId);
+  if (rowNum < 2) throw new Error('Data overtime tidak ditemukan.');
+  const row = sheet.getRange(rowNum, 1, 1, 27).getValues()[0];
+  const ownerEmail = String(row[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+  if (ownerEmail !== authUser.email) {
+    throw new Error('Anda tidak memiliki izin untuk mengedit overtime milik karyawan lain.');
+  }
+  const statusSupervisor = String(row[OVT_COL.STATUS_SUPERVISOR - 1] || 'PENDING').toUpperCase().trim();
+  const statusHr = String(row[OVT_COL.STATUS_HR - 1] || 'PENDING').toUpperCase().trim();
+  if (statusSupervisor !== 'PENDING' || statusHr !== 'PENDING') {
+    throw new Error('Overtime yang sudah diproses tidak dapat diedit.');
+  }
+
+  const overtimeDate = String(payload.overtimeDate || '').trim();
+  const startTime = String(payload.startTime || '').trim();
+  const endTime = String(payload.endTime || '').trim();
+  const reason = String(payload.reason || '').trim();
+  const bankName = String(payload.bankName || '').trim();
+  const bankAccountNumber = String(payload.bankAccountNumber || '').trim();
+  if (!overtimeDate) throw new Error('Tanggal overtime wajib diisi.');
+  if (!bankName) throw new Error('Nama bank wajib diisi.');
+  if (!bankAccountNumber) throw new Error('Nomor rekening wajib diisi.');
+  if (!reason || reason.length < 5) {
+    throw new Error('Alasan / detail pekerjaan overtime wajib diisi minimal 5 karakter.');
+  }
+  const duration = computeOvertimeDurationServer_(startTime, endTime);
+  let evidence = {
+    fileId: String(row[OVT_COL.EVIDENCE_FILE_ID - 1] || ''),
+    webViewLink: String(row[OVT_COL.EVIDENCE_URL - 1] || ''),
+    fileName: String(row[OVT_COL.EVIDENCE_NAME - 1] || ''),
+    mimeType: String(row[OVT_COL.EVIDENCE_MIME - 1] || ''),
+  };
+  if (payload.fileBase64) {
+    evidence = uploadBase64ToDrive_(
+      cfg.overtime_drive_folder_id || cfg.drive_folder_id || '',
+      payload.fileBase64,
+      payload.fileName || 'bukti-overtime',
+      payload.fileMime || 'application/octet-stream'
+    );
+  }
+
+  row[OVT_COL.UPDATED_AT - 1] = new Date().toISOString();
+  row[OVT_COL.OVERTIME_DATE - 1] = overtimeDate;
+  row[OVT_COL.START_TIME - 1] = startTime;
+  row[OVT_COL.END_TIME - 1] = endTime;
+  row[OVT_COL.DURATION_MINUTES - 1] = duration.minutes;
+  row[OVT_COL.DURATION_HOURS - 1] = duration.hours;
+  row[OVT_COL.REASON - 1] = reason;
+  row[OVT_COL.EVIDENCE_FILE_ID - 1] = evidence.fileId;
+  row[OVT_COL.EVIDENCE_URL - 1] = evidence.webViewLink;
+  row[OVT_COL.EVIDENCE_NAME - 1] = evidence.fileName;
+  row[OVT_COL.EVIDENCE_MIME - 1] = evidence.mimeType;
+  row[OVT_COL.TOTAL_BAYARAN - 1] = computeOvertimePayServer_(duration.hours, cfg);
+  row[OVT_COL.REQUESTED_DURATION_HOURS - 1] = duration.hours;
+  row[OVT_COL.BANK_NAME - 1] = bankName;
+  row[OVT_COL.BANK_ACCOUNT_NUMBER - 1] = bankAccountNumber;
+
+  sheet.getRange(rowNum, OVT_COL.OVERTIME_DATE).setNumberFormat('@');
+  sheet.getRange(rowNum, OVT_COL.START_TIME, 1, 2).setNumberFormat('@');
+  sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setNumberFormat('0.00####');
+  sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
+  sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00####');
+  sheet.getRange(rowNum, OVT_COL.BANK_ACCOUNT_NUMBER).setNumberFormat('@');
+  sheet.getRange(rowNum, 1, 1, 27).setValues([row]);
+  return { ok: true };
 }
 
 function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload) {
@@ -1250,12 +1356,18 @@ function handleSaveConfig_(ss, nextCfg, resolvedRole) {
 
 function handleSaveUsers_(ss, nextUsers) {
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_USERS);
+  const existingUsers = readUsers_(ss);
+  const existingByEmail = {};
+  existingUsers.forEach(function (u) {
+    existingByEmail[u.email] = u;
+  });
   sheet.clearContents();
 
   const rows = [USER_HEADERS];
   (nextUsers || []).forEach(function (u) {
     const email = String(u.email || '').toLowerCase().trim();
     if (!email) return;
+    const existing = existingByEmail[email] || {};
     rows.push([
       String(u.fullName || email).trim(),
       String(u.organization || '').trim(),
@@ -1266,12 +1378,73 @@ function handleSaveUsers_(ss, nextUsers) {
       String(u.role || 'karyawan').trim(),
       u.active === false ? 'FALSE' : 'TRUE',
       String(u.supervisorEmail || '').toLowerCase().trim(),
+      String(u.bankName !== undefined ? u.bankName : existing.bankName || '').trim(),
+      String(
+        u.bankAccountNumber !== undefined
+          ? u.bankAccountNumber
+          : existing.bankAccountNumber || ''
+      ).trim(),
     ]);
   });
 
+  if (rows.length > 1) sheet.getRange(2, 11, rows.length - 1, 1).setNumberFormat('@');
   sheet.getRange(1, 1, rows.length, USER_HEADERS.length).setValues(rows);
   sheet.setFrozenRows(1);
   return { ok: true };
+}
+
+function handleSaveEmployeeBankProfile_(ss, users, authUser, payload) {
+  const profile = users.find(function (u) {
+    return u.email === authUser.email && u.active && u.role === 'karyawan';
+  });
+  if (!profile || !profile.rowIndex) {
+    throw new Error('Profil karyawan aktif tidak ditemukan.');
+  }
+  const bankName = String(payload.bankName || '').trim();
+  const bankAccountNumber = String(payload.bankAccountNumber || '').trim();
+  if (Boolean(bankName) !== Boolean(bankAccountNumber)) {
+    throw new Error('Nama bank dan nomor rekening harus diisi bersama-sama.');
+  }
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_USERS);
+  sheet.getRange(profile.rowIndex, 10).setValue(bankName);
+  sheet.getRange(profile.rowIndex, 11).setNumberFormat('@');
+  sheet.getRange(profile.rowIndex, 11).setValue(bankAccountNumber);
+  backfillOvertimeBankDetails_(ss, authUser.email, bankName, bankAccountNumber);
+  return { ok: true };
+}
+
+function backfillOvertimeBankDetails_(ss, employeeEmail, bankName, bankAccountNumber) {
+  if (!bankName || !bankAccountNumber) return;
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (lastRow < 2) return;
+
+  const rowCount = lastRow - 1;
+  const rows = sheet.getRange(2, 1, rowCount, OVT_COL.BANK_ACCOUNT_NUMBER).getValues();
+  const bankDetails = [];
+  let hasChanges = false;
+  rows.forEach(function (row) {
+    const rowEmail = String(row[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+    let existingBankName = row[OVT_COL.BANK_NAME - 1];
+    let existingAccountNumber = row[OVT_COL.BANK_ACCOUNT_NUMBER - 1];
+    if (rowEmail === employeeEmail) {
+      if (!String(existingBankName || '').trim()) {
+        existingBankName = bankName;
+        hasChanges = true;
+      }
+      if (!String(existingAccountNumber || '').trim()) {
+        existingAccountNumber = bankAccountNumber;
+        hasChanges = true;
+      }
+    }
+    bankDetails.push([existingBankName, existingAccountNumber]);
+  });
+
+  if (hasChanges) {
+    sheet.getRange(2, OVT_COL.BANK_ACCOUNT_NUMBER, rowCount, 1).setNumberFormat('@');
+    sheet.getRange(2, OVT_COL.BANK_NAME, rowCount, 2).setValues(bankDetails);
+  }
 }
 
 function decodeJwtPayloadUnsafe_(token) {
@@ -1413,10 +1586,10 @@ function seedInitialUsers_(ss) {
   const hrEmail = APP_DEFAULTS.HR_OVERTIME_DEFAULT_EMAIL.toLowerCase().trim();
 
   const initialRows = [
-    ['Tim Finance', 'Management', 'Finance', 'Lead', admin1Email, 'Head Office', 'admin_1', true, ''],
-    ['Mba Mia (Admin 2 & Atasan)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Head Office', 'admin_2', true, ''],
-    ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Head Office', 'hr_overtime', true, ''],
-    ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Head Office', 'karyawan', true, admin2Email],
+    ['Tim Finance', 'Management', 'Finance', 'Lead', admin1Email, 'Head Office', 'admin_1', true, '', '', ''],
+    ['Mba Mia (Admin 2 & Atasan)', 'Management', 'Supervisor / Admin 2', 'Lead', admin2Email, 'Head Office', 'admin_2', true, '', '', ''],
+    ['HR Overtime (People Space)', 'People & HR', 'HR', 'Lead', hrEmail, 'Head Office', 'hr_overtime', true, '', '', ''],
+    ['Alif Naufal (Tester)', 'Product / Tech', 'Intern', 'Intern', 'alifnaufal12022004@gmail.com', 'Head Office', 'karyawan', true, admin2Email, '', ''],
   ];
 
   sheet.getRange(2, 1, initialRows.length, USER_HEADERS.length).setValues(initialRows);
@@ -1494,6 +1667,11 @@ function readUsers_(ss) {
     ['supervisor email', 'supervisor', 'atasan', 'email atasan', 'manager email'],
     8
   );
+  const idxBankName = findColIndex(['bank name', 'bank_name'], 9);
+  const idxBankAccountNumber = findColIndex(
+    ['bank account number', 'bank_account_number'],
+    10
+  );
 
   const list = [];
   for (var rIdx = 1; rIdx < allData.length; rIdx++) {
@@ -1528,6 +1706,8 @@ function readUsers_(ss) {
       role: role,
       active: isActive,
       supervisorEmail: supervisorEmail,
+      bankName: String(r[idxBankName] || '').trim(),
+      bankAccountNumber: String(r[idxBankAccountNumber] || '').trim(),
     });
   }
   return list;
@@ -1577,7 +1757,7 @@ function readClaims_(ss) {
 function readOvertimes_(ss, cfg) {
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const colCount = Math.max(sheet.getLastColumn(), 25);
+  const colCount = Math.max(sheet.getLastColumn(), OVT_COL.BANK_ACCOUNT_NUMBER);
   const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, colCount).getValues();
   const list = [];
   rows.forEach(function (r, idx) {
@@ -1646,6 +1826,8 @@ function readOvertimes_(ss, cfg) {
       hrActedAt: formatCellDate_(r[OVT_COL.HR_ACTED_AT - 1]),
       overallStatus: overallStatus,
       totalBayaran: totalBayaran,
+      bankName: String(r[OVT_COL.BANK_NAME - 1] || '').trim(),
+      bankAccountNumber: String(r[OVT_COL.BANK_ACCOUNT_NUMBER - 1] || '').trim(),
     });
   });
   return list.reverse();

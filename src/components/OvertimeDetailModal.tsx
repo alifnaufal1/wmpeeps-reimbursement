@@ -444,6 +444,16 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                     {overtime.employeeEmail}
                   </span>
                 </div>
+                {(overtime.bankName || overtime.bankAccountNumber) && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Rekening</span>
+                    <span className="font-mono text-[#272422] text-right">
+                      {[overtime.bankName, overtime.bankAccountNumber]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                )}
                 {employeeProfile &&
                   (employeeProfile.organization || employeeProfile.branchName) && (
                     <div className="flex justify-between gap-4">

@@ -96,6 +96,8 @@ export interface OvertimeRecord {
   overallStatus: OvertimeOverallStatus;
   totalBayaran?: number;
   requestedDurationHours?: number;
+  bankName: string;
+  bankAccountNumber: string;
 }
 
 export interface WhitelistUser {
@@ -109,6 +111,8 @@ export interface WhitelistUser {
   role: UserRole;
   active: boolean;
   supervisorEmail?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
 }
 
 export interface AppConfig {
@@ -156,5 +160,7 @@ export interface OvertimeFormPayload {
   startTime: string;
   endTime: string;
   reason: string;
+  bankName: string;
+  bankAccountNumber: string;
   file: File | null;
 }
