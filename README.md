@@ -47,9 +47,15 @@ Jika ada pembaruan kode backend di file `Kode.gs`:
 5. Pada dropdown **Version**, pilih **New version** → klik **Deploy**.
    > Cara ini menjaga URL `/exec` tetap sama, sehingga `.env` lokal Anda tidak perlu diubah.
 
+## 3. Pengajuan & Profil Rekening
+
+- Reimbursement dan overtime hanya dapat diedit selama belum ada keputusan admin/atasan (semua status approval masih `PENDING`). Pengajuan yang sudah disetujui atau ditolak tidak dapat diedit.
+- Karyawan dapat mengisi nama bank dan nomor rekening melalui menu **Profil Karyawan**. Data tersebut otomatis disalin ke kolom `bank_name` dan `bank_account_number` untuk pengajuan overtime baru.
+- Saat backend terbaru dijalankan, kolom profil rekening pada tab `Users` dan kolom rekening overtime pada tab `Overtimes` akan ditambahkan otomatis tanpa menghapus data lama. Saat profil rekening disimpan, data itu mengisi kolom rekening yang masih kosong pada pengajuan overtime lama tanpa menimpa nilai yang sudah ada.
+
 ---
 
-## 3. Perintah Utama
+## 4. Perintah Utama
 
 | Perintah | Fungsi |
 | :--- | :--- |
@@ -59,6 +65,6 @@ Jika ada pembaruan kode backend di file `Kode.gs`:
 
 ---
 
-## 4. Deploy Terpisah (Vercel Staging & Production)
+## 5. Deploy Terpisah (Vercel Staging & Production)
 
 Untuk memisahkan environment di Vercel, isi seluruh 6 variabel `VITE_FIREBASE_*` dan `VITE_APPS_SCRIPT_URL` di masing-masing **Project Settings → Environment Variables** Vercel sesuai project Firebase & Spreadsheet environment tersebut (lihat `.env.example`), lalu daftarkan domain `.vercel.app` ke **Firebase Console → Authentication → Settings → Authorized domains**.

@@ -614,6 +614,10 @@ export async function downloadOvertimePdf({
         .join(' · ') || '-',
     ],
     ['Cabang', employeeProfile?.branchName || '-'],
+    [
+      'Rekening',
+      [overtime.bankName, overtime.bankAccountNumber].filter(Boolean).join(' · ') || '-',
+    ],
   ];
 
   const hasAdjustedHours =

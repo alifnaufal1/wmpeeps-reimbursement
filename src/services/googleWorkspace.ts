@@ -1,6 +1,7 @@
 import {
   AppConfig,
   ClaimFormPayload,
+  OvertimeRecord,
   OvertimeFormPayload,
   ReimbursementClaim,
   WhitelistUser,
@@ -284,6 +285,8 @@ export async function submitNewOvertime(
       startTime: payload.startTime,
       endTime: payload.endTime,
       reason: payload.reason.trim(),
+      bankName: payload.bankName.trim(),
+      bankAccountNumber: payload.bankAccountNumber.trim(),
       fileBase64,
       fileName: payload.file ? payload.file.name : '',
       fileMime: payload.file
@@ -292,6 +295,43 @@ export async function submitNewOvertime(
     }
   );
   return res.id;
+}
+
+export async function submitOvertimeEdit(
+  scriptUrl: string,
+  idToken: string,
+  overtime: OvertimeRecord,
+  payload: OvertimeFormPayload
+): Promise<void> {
+  const fileBase64 = payload.file ? await fileToBase64(payload.file) : '';
+  await callAppsScript<{ ok: boolean; error?: string }>(scriptUrl, {
+    action: 'editOvertime',
+    idToken,
+    overtimeId: overtime.id,
+    overtimeDate: payload.overtimeDate,
+    startTime: payload.startTime,
+    endTime: payload.endTime,
+    reason: payload.reason.trim(),
+    bankName: payload.bankName.trim(),
+    bankAccountNumber: payload.bankAccountNumber.trim(),
+    fileBase64,
+    fileName: payload.file?.name || '',
+    fileMime: payload.file?.type || '',
+  });
+}
+
+export async function saveEmployeeBankProfile(
+  scriptUrl: string,
+  idToken: string,
+  bankName: string,
+  bankAccountNumber: string
+): Promise<void> {
+  await callAppsScript<{ ok: boolean; error?: string }>(scriptUrl, {
+    action: 'saveEmployeeBankProfile',
+    idToken,
+    bankName: bankName.trim(),
+    bankAccountNumber: bankAccountNumber.trim(),
+  });
 }
 
 export async function submitOvertimeDecision(

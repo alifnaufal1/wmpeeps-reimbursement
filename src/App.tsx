@@ -6,6 +6,7 @@ import {
   Clock,
   FilePlus2,
   History,
+  IdCard,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,6 +20,7 @@ import { AdminSettingsView } from './components/AdminSettingsView';
 import { ClaimDetailModal } from './components/ClaimDetailModal';
 import { ClaimFormModal } from './components/ClaimFormModal';
 import { EmployeeDashboard } from './components/EmployeeDashboard';
+import { EmployeeProfileView } from './components/EmployeeProfileView';
 import { LegalView } from './components/LegalView';
 import { LoginView } from './components/LoginView';
 import { OvertimeDashboard } from './components/OvertimeDashboard';
@@ -38,12 +40,15 @@ import {
   loadWorkspaceBundle,
   pingAppsScript,
   saveConfigValues,
+  saveEmployeeBankProfile,
   saveWhitelistUsers,
   setStoredScriptUrl,
   submitAdminDecision,
   submitNewClaim,
   submitNewOvertime,
+  submitOvertimeEdit,
   submitOvertimeDecision,
+  submitRevisionClaim,
 } from './services/googleWorkspace';
 import {
   AppConfig,
@@ -58,6 +63,7 @@ import {
 type ActiveTab =
   | 'employee_history'
   | 'employee_overtime'
+  | 'employee_profile'
   | 'supervisor_overtime'
   | 'admin_queue'
   | 'hr_overtime'
@@ -90,6 +96,8 @@ function MainApp() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('employee_history');
   const [formOpen, setFormOpen] = useState(false);
   const [overtimeFormOpen, setOvertimeFormOpen] = useState(false);
+  const [editingClaim, setEditingClaim] = useState<ReimbursementClaim | null>(null);
+  const [editingOvertime, setEditingOvertime] = useState<OvertimeRecord | null>(null);
   const [inspectingClaim, setInspectingClaim] =
     useState<ReimbursementClaim | null>(null);
   const [inspectingOvertime, setInspectingOvertime] =
@@ -174,6 +182,9 @@ function MainApp() {
           const isValid =
             (prev === 'employee_history' && canPersonal) ||
             (prev === 'employee_overtime' && canPersonal) ||
+            (prev === 'employee_profile' &&
+              loaded.resolvedRole === 'karyawan' &&
+              Boolean(loaded.currentUserProfile)) ||
             (prev === 'supervisor_overtime' && canSupOvt) ||
             (prev === 'admin_queue' && canReimburseAdmin) ||
             (prev === 'hr_overtime' && canHrOvt) ||
@@ -286,16 +297,22 @@ function MainApp() {
 
   const handleSubmitClaim = async (
     payload: ClaimFormPayload,
-    _claimToRevise: ReimbursementClaim | null
+    claimToEdit: ReimbursementClaim | null
   ) => {
     if (!user?.email || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
       const idToken = await getVerifiedIdToken();
-      const claimId = await submitNewClaim(scriptUrl, idToken, payload);
-      showToast(`Pengajuan ${claimId} berhasil disimpan ke Spreadsheet.`);
+      if (claimToEdit) {
+        await submitRevisionClaim(scriptUrl, idToken, claimToEdit, payload);
+        showToast(`Perubahan klaim ${claimToEdit.id} berhasil disimpan.`);
+      } else {
+        const claimId = await submitNewClaim(scriptUrl, idToken, payload);
+        showToast(`Pengajuan ${claimId} berhasil disimpan ke Spreadsheet.`);
+      }
       setFormOpen(false);
+      setEditingClaim(null);
       await refreshWorkspace(scriptUrl, user);
     } catch (err) {
       setDataError(
@@ -334,19 +351,54 @@ function MainApp() {
     }
   };
 
-  const handleSubmitOvertime = async (payload: OvertimeFormPayload) => {
+  const handleSubmitOvertime = async (
+    payload: OvertimeFormPayload,
+    overtimeToEdit: OvertimeRecord | null
+  ) => {
     if (!user?.email || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
       const idToken = await getVerifiedIdToken();
-      const overtimeId = await submitNewOvertime(scriptUrl, idToken, payload);
-      showToast(`Pengajuan overtime ${overtimeId} berhasil disimpan ke Spreadsheet.`);
+      if (overtimeToEdit) {
+        await submitOvertimeEdit(scriptUrl, idToken, overtimeToEdit, payload);
+        showToast(`Perubahan overtime ${overtimeToEdit.id} berhasil disimpan.`);
+      } else {
+        const overtimeId = await submitNewOvertime(scriptUrl, idToken, payload);
+        showToast(`Pengajuan overtime ${overtimeId} berhasil disimpan ke Spreadsheet.`);
+      }
       setOvertimeFormOpen(false);
+      setEditingOvertime(null);
       await refreshWorkspace(scriptUrl, user);
     } catch (err) {
       setDataError(
         err instanceof Error ? err.message : 'Gagal mengirim pengajuan overtime.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleSaveEmployeeProfile = async (
+    bankName: string,
+    bankAccountNumber: string
+  ) => {
+    if (!user || bundle?.resolvedRole !== 'karyawan') return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      await saveEmployeeBankProfile(
+        scriptUrl,
+        idToken,
+        bankName,
+        bankAccountNumber
+      );
+      showToast('Profil rekening berhasil diperbarui.');
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? err.message : 'Gagal menyimpan profil rekening.'
       );
     } finally {
       setIsMutating(false);
@@ -591,6 +643,8 @@ function MainApp() {
       role === 'super_admin' ||
       role === 'setup_owner') &&
       Boolean(bundle?.currentUserProfile));
+  const canEditEmployeeProfile =
+    role === 'karyawan' && Boolean(bundle?.currentUserProfile);
   const canViewHrOvertime =
     !isFinanceOnly &&
     (isHrOvertime || role === 'super_admin' || role === 'setup_owner');
@@ -623,6 +677,8 @@ function MainApp() {
           ? 'Persetujuan Overtime Tim'
           : activeTab === 'employee_overtime'
             ? 'Riwayat Overtime Saya'
+            : activeTab === 'employee_profile'
+              ? 'Profil Karyawan'
             : activeTab === 'admin_settings'
               ? 'Pengaturan & Whitelist'
               : 'Riwayat Reimbursement Saya';
@@ -642,6 +698,14 @@ function MainApp() {
           value: 'employee_overtime' as ActiveTab,
           label: 'Overtime Saya',
         },
+        ...(canEditEmployeeProfile
+          ? [
+              {
+                value: 'employee_profile' as ActiveTab,
+                label: 'Profil',
+              },
+            ]
+          : []),
       ]
       : []),
     ...(isSupervisor
@@ -745,6 +809,19 @@ function MainApp() {
                     <Clock className="h-4 w-4 shrink-0 text-[#ef8423]" />
                     <span>Overtime Saya</span>
                   </button>
+                  {canEditEmployeeProfile && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('employee_profile')}
+                      className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_profile'
+                          ? 'bg-[#033367] text-white'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        }`}
+                    >
+                      <IdCard className="h-4 w-4 shrink-0 text-[#ef8423]" />
+                      <span>Profil Karyawan</span>
+                    </button>
+                  )}
                 </>
               )}
 
@@ -1025,8 +1102,13 @@ function MainApp() {
               isRefreshing={isLoadingData && Boolean(bundle)}
               onOpenNewClaim={() => {
                 setFormOpen(true);
+                setEditingClaim(null);
               }}
               onInspectClaim={(claim) => setInspectingClaim(claim)}
+              onEditClaim={(claim) => {
+                setEditingClaim(claim);
+                setFormOpen(true);
+              }}
             />
           ) : activeTab === 'employee_overtime' && canViewPersonalTabs ? (
             <OvertimeDashboard
@@ -1041,8 +1123,23 @@ function MainApp() {
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
-              onOpenNewOvertime={() => setOvertimeFormOpen(true)}
+              onOpenNewOvertime={() => {
+                setEditingOvertime(null);
+                setOvertimeFormOpen(true);
+              }}
+              onEditOvertime={(overtime) => {
+                setEditingOvertime(overtime);
+                setOvertimeFormOpen(true);
+              }}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
+            />
+          ) : activeTab === 'employee_profile' &&
+            canEditEmployeeProfile &&
+            bundle?.currentUserProfile ? (
+            <EmployeeProfileView
+              profile={bundle.currentUserProfile}
+              isSaving={isMutating}
+              onSave={handleSaveEmployeeProfile}
             />
           ) : activeTab === 'supervisor_overtime' && isSupervisor ? (
             <OvertimeDashboard
@@ -1143,12 +1240,12 @@ function MainApp() {
       {canViewPersonalTabs && (
         <ClaimFormModal
           open={formOpen}
-          editingClaim={null}
-          admin1Name={admin1Name}
-          admin2Name={admin2Name}
+          editingClaim={editingClaim}
+          currentUserProfile={bundle?.currentUserProfile || null}
           isSubmitting={isMutating}
           onClose={() => {
             setFormOpen(false);
+            setEditingClaim(null);
           }}
           onSubmit={handleSubmitClaim}
         />
@@ -1159,10 +1256,12 @@ function MainApp() {
         <OvertimeFormModal
           open={overtimeFormOpen}
           currentUserProfile={bundle?.currentUserProfile || null}
+          editingOvertime={editingOvertime}
           hasOvertimeApprover={Boolean(bundle?.hasOvertimeApprover)}
           isSubmitting={isMutating}
           onClose={() => {
             setOvertimeFormOpen(false);
+            setEditingOvertime(null);
           }}
           onSubmit={handleSubmitOvertime}
         />
