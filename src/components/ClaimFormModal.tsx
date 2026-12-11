@@ -5,15 +5,15 @@ import {
   EXPENSE_CATEGORIES,
   ExpenseCategory,
   ReimbursementClaim,
+  WhitelistUser,
 } from '../types/reimbursement';
 import { formatRupiah, MAX_REIMBURSEMENT_AMOUNT } from '../utils/formatters';
 import { ConfirmModal } from './ConfirmModal';
 
 interface ClaimFormModalProps {
   open: boolean;
-  editingClaim: ReimbursementClaim | null; // non-null when revising a rejected claim
-  admin1Name: string;
-  admin2Name: string;
+  editingClaim: ReimbursementClaim | null;
+  currentUserProfile: WhitelistUser | null;
   isSubmitting: boolean;
   onClose: () => void;
   onSubmit: (payload: ClaimFormPayload, editingClaim: ReimbursementClaim | null) => Promise<void>;
@@ -22,8 +22,7 @@ interface ClaimFormModalProps {
 export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
   open,
   editingClaim,
-  admin1Name,
-  admin2Name,
+  currentUserProfile,
   isSubmitting,
   onClose,
   onSubmit,
@@ -54,8 +53,12 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
         : EXPENSE_CATEGORIES[0];
       setCategory(matchedCategory);
       setAmountInput(String(editingClaim.amount || ''));
-      setBankName(editingClaim.bankName || '');
-      setBankAccountNumber(editingClaim.bankAccountNumber || '');
+      setBankName(editingClaim.bankName || currentUserProfile?.bankName || '');
+      setBankAccountNumber(
+        editingClaim.bankAccountNumber ||
+          currentUserProfile?.bankAccountNumber ||
+          ''
+      );
       setReason(editingClaim.reason || '');
       setFile(null);
       setLocalPreviewUrl(null);
@@ -64,14 +67,19 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       setExpenseDate(new Date().toISOString().slice(0, 10));
       setCategory(EXPENSE_CATEGORIES[0]);
       setAmountInput('');
-      setBankName('');
-      setBankAccountNumber('');
+      setBankName(currentUserProfile?.bankName || '');
+      setBankAccountNumber(currentUserProfile?.bankAccountNumber || '');
       setReason('');
       setFile(null);
       setLocalPreviewUrl(null);
       setFormError(null);
     }
-  }, [open, editingClaim]);
+  }, [
+    open,
+    editingClaim,
+    currentUserProfile?.bankName,
+    currentUserProfile?.bankAccountNumber,
+  ]);
 
   useEffect(() => {
     if (!file) {
@@ -171,10 +179,12 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                 id="claim-form-title"
                 className="font-display text-base sm:text-lg font-bold text-[#0a172e]"
               >
-                Ajukan Reimbursement Baru
+                {editingClaim ? 'Edit Reimbursement' : 'Ajukan Reimbursement Baru'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Lengkapi rincian pengeluaran, rekening tujuan, dan lampirkan bukti transaksi.
+                {editingClaim
+                  ? 'Perubahan hanya dapat disimpan selama pengajuan belum diproses oleh admin.'
+                  : 'Lengkapi rincian pengeluaran, rekening tujuan, dan lampirkan bukti transaksi.'}
               </p>
             </div>
             <button
@@ -189,24 +199,11 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
           </div>
 
           <form onSubmit={handleValidateAndAskConfirm} className="p-4 sm:p-6 space-y-5">
-            {editingClaim && (editingClaim.admin1Note || editingClaim.admin2Note) && (
+            {editingClaim && (
               <div className="rounded-md bg-[#fde7c2] px-4 py-3 text-xs text-[#272422] space-y-1.5">
-                <p className="font-bold text-[#0a172e]">Catatan Penolakan Admin:</p>
-                {editingClaim.statusAdmin1 === 'REJECTED' && editingClaim.admin1Note && (
-                  <p>
-                    <span className="font-semibold">{admin1Name}:</span>{' '}
-                    {editingClaim.admin1Note}
-                  </p>
-                )}
-                {editingClaim.statusAdmin2 === 'REJECTED' && editingClaim.admin2Note && (
-                  <p>
-                    <span className="font-semibold">{admin2Name}:</span>{' '}
-                    {editingClaim.admin2Note}
-                  </p>
-                )}
+                <p className="font-bold text-[#0a172e]">Pengajuan belum diproses.</p>
                 <p className="text-[11px] text-slate-700 pt-1">
-                  Setelah revisi dikirim, status persetujuan akan kembali ditinjau oleh
-                  kedua admin.
+                  Pastikan perubahan sudah benar. Pengajuan yang sudah disetujui atau ditolak tidak dapat diedit.
                 </p>
               </div>
             )}
@@ -436,9 +433,9 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                 {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>
                   {isSubmitting
-                    ? 'Mengunggah...'
+                    ? 'Menyimpan...'
                     : editingClaim
-                    ? 'Kirim Revisi'
+                    ? 'Simpan Perubahan'
                     : 'Kirim Pengajuan'}
                 </span>
               </button>
@@ -449,8 +446,10 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
 
       <ConfirmModal
         open={confirmOpen}
-        title="Konfirmasi Pengajuan Reimbursement"
-        description="Pastikan rincian pengeluaran, rekening pencairan, dan bukti pembayaran sudah benar sebelum dikirim."
+        title={editingClaim ? 'Konfirmasi Perubahan Reimbursement' : 'Konfirmasi Pengajuan Reimbursement'}
+        description={editingClaim
+          ? 'Pastikan perubahan rincian pengeluaran dan rekening sudah benar sebelum disimpan.'
+          : 'Pastikan rincian pengeluaran, rekening pencairan, dan bukti pembayaran sudah benar sebelum dikirim.'}
         details={[
           { label: 'Tanggal Pengeluaran', value: expenseDate },
           { label: 'Kategori', value: category },
@@ -464,7 +463,7 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
             value: file ? file.name : editingClaim?.receiptName || '-',
           },
         ]}
-        confirmLabel={editingClaim ? 'Ya, Kirim Revisi' : 'Ya, Kirim Pengajuan'}
+        confirmLabel={editingClaim ? 'Ya, Simpan Perubahan' : 'Ya, Kirim Pengajuan'}
         isLoading={isSubmitting}
         onConfirm={handleConfirmedSubmit}
         onCancel={() => setConfirmOpen(false)}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Eye, FilePlus2, Loader2, Search } from 'lucide-react';
+import { Eye, FilePlus2, Loader2, Pencil, Search } from 'lucide-react';
 import { OverallStatus, ReimbursementClaim } from '../types/reimbursement';
 import { formatDateId, formatRupiah } from '../utils/formatters';
 import { PaginationBar } from './PaginationBar';
@@ -12,6 +12,7 @@ interface EmployeeDashboardProps {
   isRefreshing?: boolean;
   onOpenNewClaim: () => void;
   onInspectClaim: (claim: ReimbursementClaim) => void;
+  onEditClaim: (claim: ReimbursementClaim) => void;
 }
 
 type FilterOption = 'ALL' | 'Menunggu' | 'Disetujui' | 'Ditolak';
@@ -22,6 +23,7 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   isRefreshing = false,
   onOpenNewClaim,
   onInspectClaim,
+  onEditClaim,
 }) => {
   const [statusFilter, setStatusFilter] = useState<FilterOption>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -282,6 +284,17 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                       <Eye className="h-3 w-3" />
                       <span>Detail</span>
                     </button>
+                    {claim.statusAdmin1 === 'PENDING' &&
+                      claim.statusAdmin2 === 'PENDING' && (
+                        <button
+                          type="button"
+                          onClick={() => onEditClaim(claim)}
+                          className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>Edit</span>
+                        </button>
+                      )}
                   </div>
                 </div>
               ))}
@@ -388,14 +401,27 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         <OverallStatusText status={claim.overallStatus} />
                       </td>
                       <td className="px-5 py-3 align-top text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onInspectClaim(claim)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#033367] hover:bg-slate-50"
-                        >
-                          <Eye className="h-3 w-3" />
-                          <span>Detail</span>
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onInspectClaim(claim)}
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#033367] hover:bg-slate-50"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>Detail</span>
+                          </button>
+                          {claim.statusAdmin1 === 'PENDING' &&
+                            claim.statusAdmin2 === 'PENDING' && (
+                              <button
+                                type="button"
+                                onClick={() => onEditClaim(claim)}
+                                className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2]"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                <span>Edit</span>
+                              </button>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   ))}
