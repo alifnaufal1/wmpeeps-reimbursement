@@ -7,20 +7,17 @@ export type OverallStatus =
   | 'Ditolak';
 
 export type OvertimeOverallStatus =
-  | 'Menunggu'
   | 'Menunggu Atasan'
-  | 'Menunggu HR'
   | 'Disetujui'
-  | 'Ditolak Atasan'
-  | 'Ditolak HR';
+  | 'Ditolak Atasan';
 
-export type UserRole = 'karyawan' | 'admin_1' | 'admin_2' | 'hr_overtime';
+export type UserRole = 'karyawan' | 'admin_1' | 'admin_2' | 'hr';
 
 export type ResolvedSessionRole =
   | 'super_admin'
   | 'admin_1'
   | 'admin_2'
-  | 'hr_overtime'
+  | 'hr'
   | 'setup_owner'
   | 'karyawan'
   | 'unregistered';
@@ -90,9 +87,6 @@ export interface OvertimeRecord {
   statusSupervisor: ApprovalStatus;
   supervisorNote: string;
   supervisorActedAt: string;
-  statusHr: ApprovalStatus;
-  hrNote: string;
-  hrActedAt: string;
   overallStatus: OvertimeOverallStatus;
   totalBayaran?: number;
   requestedDurationHours?: number;
@@ -140,7 +134,6 @@ export interface WorkspaceBundle {
   overtimes: OvertimeRecord[];
   resolvedRole: ResolvedSessionRole;
   isSupervisor: boolean;
-  isHrOvertime: boolean;
   hasOvertimeApprover?: boolean;
   currentUserProfile: WhitelistUser | null;
 }

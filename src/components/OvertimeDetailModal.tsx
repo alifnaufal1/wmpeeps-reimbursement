@@ -36,7 +36,6 @@ interface OvertimeDetailModalProps {
   currentUserEmail: string;
   scriptUrl: string;
   role: ResolvedSessionRole;
-  isHrOvertime: boolean;
   hrName: string;
   overtimeUmpJakarta?: number;
   overtimePayPercent?: number;
@@ -44,7 +43,7 @@ interface OvertimeDetailModalProps {
   onClose: () => void;
   onOvertimeDecision: (
     overtime: OvertimeRecord,
-    actorType: 'supervisor' | 'hr',
+    actorType: 'supervisor',
     decision: 'APPROVED' | 'REJECTED',
     note: string,
     approvedHours?: number
@@ -58,7 +57,6 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   currentUserEmail,
   scriptUrl,
   role,
-  isHrOvertime,
   hrName,
   overtimeUmpJakarta,
   isUpdating,
@@ -179,6 +177,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   );
   const matchesSupervisor =
     !isFinanceOnly &&
+    role !== 'hr' &&
     (role === 'admin_2' ||
       (Boolean(normalizedCurrent) &&
         hasSup &&
@@ -186,8 +185,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
   const isFinalized =
     overtime.overallStatus === 'Disetujui' ||
-    overtime.overallStatus === 'Ditolak Atasan' ||
-    overtime.overallStatus === 'Ditolak HR';
+    overtime.overallStatus === 'Ditolak Atasan';
 
   const canActAsSupervisor =
     !isFinanceOnly &&
@@ -204,8 +202,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
   const canDownloadPdf =
     !isFinanceOnly &&
-    (isHrOvertime ||
-      matchesSupervisor ||
+    (matchesSupervisor ||
       role === 'super_admin' ||
       role === 'setup_owner');
 
