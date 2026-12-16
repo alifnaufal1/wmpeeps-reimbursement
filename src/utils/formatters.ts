@@ -99,7 +99,7 @@ export function calculateOvertimeDuration(
 
   return {
     minutes: diffMinutes,
-    hours: Number((diffMinutes / 60).toFixed(2)),
+    hours: Number((diffMinutes / 60).toFixed(6)),
     isInvalidRange: false,
   };
 }
