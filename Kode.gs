@@ -878,7 +878,7 @@ function computeOvertimeDurationServer_(startTime, endTime) {
   const diffMin = endMin - startMin;
   return {
     minutes: diffMin,
-    hours: Number((diffMin / 60).toFixed(2)),
+    hours: Number((diffMin / 60).toFixed(6)),
   };
 }
 
@@ -1128,16 +1128,33 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   const empName = String(row[OVT_COL.EMPLOYEE_NAME - 1] || '').trim();
   const rowSupEmail = String(row[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
   const existingDurationHours = Number(row[OVT_COL.DURATION_HOURS - 1]) || 0;
+  const rawDurationMinutes = Number(row[OVT_COL.DURATION_MINUTES - 1]);
+  const existingDurationMinutes =
+    Number.isFinite(rawDurationMinutes) && rawDurationMinutes > 0
+      ? rawDurationMinutes
+      : Math.round(existingDurationHours * 60);
+  const existingDurationSeconds = Math.max(
+    0,
+    Math.round(existingDurationMinutes * 60)
+  );
   const existingReqRaw = row[OVT_COL.REQUESTED_DURATION_HOURS - 1];
-  const existingReqHours =
+  const storedReqHours =
     existingReqRaw !== '' && existingReqRaw !== undefined && existingReqRaw !== null && !isNaN(Number(existingReqRaw))
       ? Number(existingReqRaw)
       : existingDurationHours;
+  const requestMatchesStoredDuration =
+    Math.abs(storedReqHours - existingDurationHours) < 0.0005;
+  const existingReqSeconds = requestMatchesStoredDuration
+    ? existingDurationSeconds
+    : Math.max(0, Math.round(storedReqHours * 3600));
+  const existingReqHours = existingReqSeconds / 3600;
 
-  let finalDurationHours = existingDurationHours;
-  let finalDurationMinutes =
-    Number(row[OVT_COL.DURATION_MINUTES - 1]) || Math.round(existingDurationHours * 60);
-  let hasAdjustedHours = false;
+  let finalDurationSeconds = existingDurationSeconds;
+  let finalDurationHours = Number((finalDurationSeconds / 3600).toFixed(6));
+  let finalDurationMinutes = finalDurationSeconds / 60;
+  let hasAdjustedHours =
+    decision === 'APPROVED' &&
+    Math.abs(finalDurationHours - existingDurationHours) >= (1 / 7200);
 
   if (
     decision === 'APPROVED' &&
@@ -1149,9 +1166,12 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
     if (!isFinite(parsedHours) || parsedHours <= 0 || parsedHours > 24) {
       throw new Error('Jumlah jam yang disetujui harus lebih dari 0 dan maksimal 24 jam.');
     }
-    finalDurationHours = Math.round(parsedHours * 1000000) / 1000000;
-    finalDurationMinutes = Math.round(finalDurationHours * 60 * 100) / 100;
-    hasAdjustedHours = Math.abs(finalDurationHours - existingDurationHours) >= (1 / 7200);
+    finalDurationSeconds = Math.round(parsedHours * 3600);
+    finalDurationHours = Number((finalDurationSeconds / 3600).toFixed(6));
+    finalDurationMinutes = finalDurationSeconds / 60;
+    hasAdjustedHours =
+      finalDurationSeconds !== existingDurationSeconds ||
+      Math.abs(finalDurationHours - existingDurationHours) >= (1 / 7200);
   }
 
   const empProfile = users.find(function (u) {
@@ -1184,7 +1204,7 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   if (statusSup !== 'PENDING') {
     throw new Error('Tahap persetujuan atasan sudah selesai diputuskan.');
   }
-  const hasReducedHours = finalDurationHours < existingReqHours - (1 / 7200);
+  const hasReducedHours = finalDurationSeconds < existingReqSeconds;
   if (decision === 'APPROVED' && hasReducedHours && note.length < 4) {
     throw new Error('Alasan pengurangan jam wajib diisi (minimal 4 karakter).');
   }
@@ -1195,7 +1215,12 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   sheet.getRange(rowNum, OVT_COL.STATUS_SUPERVISOR, 1, 3).setValues([[decision, note, nowIso]]);
 
   if (hasAdjustedHours) {
-    if (existingReqRaw === '' || existingReqRaw === undefined || existingReqRaw === null) {
+    if (
+      existingReqRaw === '' ||
+      existingReqRaw === undefined ||
+      existingReqRaw === null ||
+      requestMatchesStoredDuration
+    ) {
       sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setNumberFormat('0.00####');
       sheet.getRange(rowNum, OVT_COL.REQUESTED_DURATION_HOURS).setValue(existingReqHours);
     }
@@ -1215,7 +1240,7 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   sheet.getRange(rowNum, OVT_COL.OVERALL_STATUS).setValue(overall);
 
   const hoursSummaryText =
-    Math.abs(existingReqHours - finalDurationHours) >= (1 / 7200)
+    finalDurationSeconds !== existingReqSeconds
       ? formatOvertimeHmsServer_(finalDurationHours) + ' (diajukan: ' + formatOvertimeHmsServer_(existingReqHours) + ')'
       : formatOvertimeHmsServer_(finalDurationHours);
   const employeeNoteText =
