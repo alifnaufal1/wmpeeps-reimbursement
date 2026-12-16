@@ -26,6 +26,10 @@ import { LoginView } from './components/LoginView';
 import { OvertimeDashboard } from './components/OvertimeDashboard';
 import { OvertimeDetailModal } from './components/OvertimeDetailModal';
 import { OvertimeFormModal } from './components/OvertimeFormModal';
+import type {
+  OvertimeRecapAdjustment,
+  OvertimeRecapAdjustmentResult,
+} from './components/OvertimeRecapAdjustmentModal';
 import { SegmentedTabOption, SegmentedTabs } from './components/SegmentedTabs';
 import { SetupView } from './components/SetupView';
 import {
@@ -36,6 +40,7 @@ import {
 } from './services/firebaseAuth';
 import {
   clearStoredScriptUrl,
+  adjustApprovedOvertime,
   getStoredScriptUrl,
   loadWorkspaceBundle,
   pingAppsScript,
@@ -438,6 +443,91 @@ function MainApp() {
           ? err.message
           : 'Gagal menyimpan keputusan overtime.'
       );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleAdjustApprovedOvertime = async (
+    overtime: OvertimeRecord,
+    approvedHours: number,
+    note: string
+  ) => {
+    if (!user) return;
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      const notificationSent = await adjustApprovedOvertime(
+        scriptUrl,
+        idToken,
+        overtime.id,
+        approvedHours,
+        note
+      );
+      showToast(
+        notificationSent
+          ? `Jam overtime ${overtime.id} diperbarui dan karyawan sudah diberi tahu.`
+          : `Jam overtime ${overtime.id} diperbarui, tetapi email pemberitahuan gagal dikirim.`
+      );
+      setInspectingOvertime(null);
+      await refreshWorkspace(scriptUrl, user);
+    } catch (err) {
+      setDataError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui jam overtime yang disetujui.'
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleAdjustApprovedOvertimes = async (
+    adjustments: OvertimeRecapAdjustment[]
+  ): Promise<OvertimeRecapAdjustmentResult> => {
+    if (!user) throw new Error('Sesi pengguna tidak tersedia.');
+    setIsMutating(true);
+    setDataError(null);
+    try {
+      const idToken = await getVerifiedIdToken();
+      const failures: OvertimeRecapAdjustmentResult['failures'] = [];
+      let succeeded = 0;
+      let notificationFailures = 0;
+
+      for (const adjustment of adjustments) {
+        try {
+          const notificationSent = await adjustApprovedOvertime(
+            scriptUrl,
+            idToken,
+            adjustment.overtime.id,
+            adjustment.approvedHours,
+            adjustment.note
+          );
+          succeeded += 1;
+          if (!notificationSent) notificationFailures += 1;
+        } catch (error) {
+          failures.push({
+            overtimeId: adjustment.overtime.id,
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Gagal menyimpan koreksi durasi overtime.',
+          });
+        }
+      }
+
+      if (succeeded > 0) {
+        await refreshWorkspace(scriptUrl, user);
+      }
+      showToast(
+        failures.length > 0
+          ? `${succeeded} koreksi tersimpan, ${failures.length} gagal. Periksa dan ulangi pengajuan yang gagal.`
+          : notificationFailures > 0
+            ? `${succeeded} koreksi tersimpan; email pemberitahuan gagal untuk ${notificationFailures} pengajuan.`
+            : `${succeeded} koreksi total jam tersimpan dan karyawan sudah diberi tahu.`
+      );
+      return { succeeded, failures, notificationFailures };
     } finally {
       setIsMutating(false);
     }
@@ -1155,6 +1245,7 @@ function MainApp() {
               isRefreshing={isLoadingData && Boolean(bundle)}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
               onBulkOvertimeDecision={handleBulkOvertimeDecision}
+              onAdjustApprovedOvertimes={handleAdjustApprovedOvertimes}
             />
           ) : activeTab === 'overtime_overview' && canViewHrOvertime ? (
             <OvertimeDashboard
@@ -1319,6 +1410,7 @@ function MainApp() {
           isUpdating={isMutating}
           onClose={() => setInspectingOvertime(null)}
           onOvertimeDecision={handleOvertimeDecision}
+          onAdjustApprovedOvertime={handleAdjustApprovedOvertime}
         />
       )}
     </div>

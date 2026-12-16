@@ -49,7 +49,8 @@ Jika ada pembaruan kode backend di file `Kode.gs`:
 
 ## 3. Pengajuan & Profil Rekening
 
-- Reimbursement dan overtime hanya dapat diedit selama belum ada keputusan admin/atasan (semua status approval masih `PENDING`). Pengajuan yang sudah disetujui atau ditolak tidak dapat diedit.
+- Reimbursement dan pengajuan overtime hanya dapat diedit karyawan selama belum ada keputusan admin/atasan (semua status approval masih `PENDING`). Jika supervisor menyetujui durasi lebih sedikit dari yang diajukan, alasan wajib diisi dan dicantumkan pada detail serta email keputusan. Setelah disetujui, atasan yang berwenang dapat mengoreksi durasi overtime dengan alasan wajib; durasi lama dan baru tersimpan di riwayat, estimasi bayaran diperbarui, dan karyawan melihat pemberitahuan di dashboard serta menerima email.
+- Pada mode **Rekap Jam Karyawan** supervisor, tombol **Koreksi jam** membuka daftar overtime yang membentuk total karyawan tersebut dalam rentang tanggal aktif. Supervisor memilih pengajuan yang dikoreksi, mengisi durasi final dan alasan masing-masing, lalu total jam dan estimasi bayaran dihitung ulang dari pengajuan tersimpan.
 - Karyawan dapat mengisi nama bank dan nomor rekening melalui menu **Profil Karyawan**. Data tersebut otomatis disalin ke kolom `bank_name` dan `bank_account_number` untuk pengajuan overtime baru.
 - Saat backend terbaru dijalankan, kolom profil rekening pada tab `Users` dan kolom rekening overtime pada tab `Overtimes` akan ditambahkan otomatis tanpa menghapus data lama. Saat profil rekening disimpan, data itu mengisi kolom rekening yang masih kosong pada pengajuan overtime lama tanpa menimpa nilai yang sudah ada.
 - Role `hr` hanya dapat melihat daftar dan detail overtime secara read-only serta mengekspor CSV. Keputusan overtime hanya dapat diberikan oleh supervisor yang berwenang. Data pengguna lama dengan role `hr_overtime` akan dibaca sebagai `hr`.

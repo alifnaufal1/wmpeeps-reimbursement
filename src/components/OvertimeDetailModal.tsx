@@ -48,6 +48,11 @@ interface OvertimeDetailModalProps {
     note: string,
     approvedHours?: number
   ) => Promise<void>;
+  onAdjustApprovedOvertime: (
+    overtime: OvertimeRecord,
+    approvedHours: number,
+    note: string
+  ) => Promise<void>;
 }
 
 export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
@@ -62,6 +67,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   isUpdating,
   onClose,
   onOvertimeDecision,
+  onAdjustApprovedOvertime,
 }) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -77,11 +83,19 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   const [pendingDecision, setPendingDecision] = useState<
     'APPROVED' | 'REJECTED' | null
   >(null);
+  const [adjustApprovedMode, setAdjustApprovedMode] = useState(false);
+  const [pendingAdjustment, setPendingAdjustment] = useState(false);
+  const [adjustmentNote, setAdjustmentNote] = useState('');
+  const [adjustmentError, setAdjustmentError] = useState<string | null>(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     setRejectMode(false);
+    setAdjustApprovedMode(false);
+    setPendingAdjustment(false);
+    setAdjustmentNote('');
+    setAdjustmentError(null);
     setDecisionNote('');
     setNoteError(null);
     setPdfDownloadError(null);
@@ -192,6 +206,10 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     !isFinalized &&
     matchesSupervisor &&
     overtime.statusSupervisor === 'PENDING';
+  const canAdjustApprovedOvertime =
+    matchesSupervisor &&
+    overtime.overallStatus === 'Disetujui' &&
+    overtime.statusSupervisor === 'APPROVED';
 
   const activeActorType: 'supervisor' | 'hr' | null = canActAsSupervisor
     ? 'supervisor'
@@ -221,6 +239,12 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     overtime.durationHours,
     overtime.durationMinutes
   );
+  const adjustmentHistory = overtime.adjustmentHistory ?? [];
+  const firstApprovedHours =
+    adjustmentHistory[0]?.previousDurationHours ?? overtime.durationHours;
+  const firstApprovedSeconds = getOvertimeSeconds(firstApprovedHours);
+  const hasInitialReduction =
+    requestedSeconds > firstApprovedSeconds;
 
   const parseDurationInputs = (): {
     totalSeconds: number;
@@ -256,6 +280,18 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   );
   const isDurationAdjustedInForm =
     parsedDuration !== null && parsedDuration.totalSeconds !== requestedSeconds;
+  const isDurationReducedInForm =
+    parsedDuration !== null && parsedDuration.totalSeconds < requestedSeconds;
+  const adjustmentDurationFields: Array<{
+    label: string;
+    value: string;
+    onChange: React.Dispatch<React.SetStateAction<string>>;
+    max: number;
+  }> = [
+    { label: 'Jam', value: approvedHoursPart, onChange: setApprovedHoursPart, max: 24 },
+    { label: 'Menit', value: approvedMinutesPart, onChange: setApprovedMinutesPart, max: 59 },
+    { label: 'Detik', value: approvedSecondsPart, onChange: setApprovedSecondsPart, max: 59 },
+  ];
 
   const handleResetToRequested = () => {
     const { hours, minutes, seconds } = splitSecondsToHms(requestedSeconds);
@@ -275,6 +311,11 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
       );
       return;
     }
+    if (parsed.totalSeconds < requestedSeconds && decisionNote.trim().length < 4) {
+      setNoteError('Jelaskan alasan pengurangan jam (minimal 4 karakter).');
+      return;
+    }
+    setNoteError(null);
     setDurationError(null);
     setPendingDecision('APPROVED');
   };
@@ -292,6 +333,38 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     }
     setNoteError(null);
     setPendingDecision('REJECTED');
+  };
+
+  const handleTriggerAdjustment = () => {
+    const parsed = parseDurationInputs();
+    if (!parsed) {
+      setDurationError(
+        'Masukkan durasi yang valid: maksimal 24 jam dan minimal 1 detik.'
+      );
+      return;
+    }
+    if (parsed.totalSeconds === currentTotalSeconds) {
+      setAdjustmentError('Durasi baru harus berbeda dari durasi yang disetujui.');
+      return;
+    }
+    if (adjustmentNote.trim().length < 4) {
+      setAdjustmentError('Alasan perubahan wajib diisi (minimal 4 karakter).');
+      return;
+    }
+    setDurationError(null);
+    setAdjustmentError(null);
+    setPendingAdjustment(true);
+  };
+
+  const handleConfirmAdjustment = async () => {
+    const parsed = parseDurationInputs();
+    if (!parsed || !adjustmentNote.trim()) return;
+    setPendingAdjustment(false);
+    await onAdjustApprovedOvertime(
+      overtime,
+      parsed.hoursFloat,
+      adjustmentNote.trim()
+    );
   };
 
   const handleConfirmDecision = async () => {
@@ -509,16 +582,197 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                   </div>
                   {overtime.supervisorNote && (
                     <p className="text-xs text-slate-600">
-                      Catatan: {overtime.supervisorNote}
+                      {overtime.statusSupervisor === 'APPROVED' &&
+                      hasInitialReduction
+                        ? 'Alasan pengurangan jam: '
+                        : 'Catatan atasan: '}
+                      {overtime.supervisorNote}
                     </p>
                   )}
+                  {overtime.statusSupervisor === 'APPROVED' &&
+                    hasInitialReduction &&
+                    overtime.supervisorNote && (
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        Durasi awal yang diajukan:{' '}
+                        {formatDurationFromSeconds(requestedSeconds)}. Durasi
+                        yang disetujui pertama:{' '}
+                        {formatDurationFromSeconds(firstApprovedSeconds)}.
+                        Durasi saat ini:{' '}
+                        {formatDurationFromSeconds(currentTotalSeconds)}.
+                      </p>
+                    )}
+                  {overtime.statusSupervisor === 'APPROVED' &&
+                    hasInitialReduction &&
+                    !overtime.supervisorNote && (
+                      <p className="text-xs text-amber-700">
+                        Alasan pengurangan jam belum tersedia untuk persetujuan lama ini.
+                      </p>
+                    )}
                   {overtime.supervisorActedAt && (
                     <p className="text-[11px] text-slate-400 tabular-nums">
                       {formatDateTimeId(overtime.supervisorActedAt)}
                     </p>
                   )}
+                  {adjustmentHistory.length > 0 && (
+                    <div className="space-y-2 border-t border-slate-100 pt-2">
+                      <p className="text-[11px] font-semibold text-[#9a4d0b]">
+                        Perubahan setelah disetujui
+                      </p>
+                      {adjustmentHistory.map((adjustment, index) => (
+                        <div
+                          key={`${adjustment.actedAt}-${index}`}
+                          className="rounded bg-[#fff7ed] p-2 text-[11px] text-slate-700"
+                        >
+                          <p className="font-mono font-semibold tabular-nums">
+                            {formatDurationFromSeconds(
+                              Math.round(adjustment.previousDurationHours * 3600)
+                            )}{' '}
+                            →{' '}
+                            {formatDurationFromSeconds(
+                              Math.round(adjustment.newDurationHours * 3600)
+                            )}
+                          </p>
+                          <p className="mt-1">
+                            Alasan: {adjustment.note}
+                          </p>
+                          <p className="mt-1 text-slate-400 tabular-nums">
+                            {formatDateTimeId(adjustment.actedAt)}
+                          </p>
+                        </div>
+                      ))}
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        Jam yang tampil dan estimasi bayaran sudah mengikuti
+                        perubahan terbaru. Jika ada pertanyaan, hubungi atasan
+                        yang tercantum di atas.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {canAdjustApprovedOvertime && (
+                <div className="space-y-3 border-t border-slate-200 pt-4">
+                  {!adjustApprovedMode ? (
+                    <div className="space-y-2">
+                      <p className="text-xs leading-relaxed text-slate-600">
+                        Jika jam yang telah disetujui perlu dikoreksi, perubahan
+                        akan tercatat dan karyawan akan menerima pemberitahuan
+                        beserta alasannya.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const { hours, minutes, seconds } =
+                            splitSecondsToHms(currentTotalSeconds);
+                          setApprovedHoursPart(String(hours));
+                          setApprovedMinutesPart(String(minutes));
+                          setApprovedSecondsPart(String(seconds));
+                          setDurationError(null);
+                          setAdjustmentNote('');
+                          setAdjustApprovedMode(true);
+                        }}
+                        disabled={isUpdating}
+                        className="rounded-md border border-[#ef8423]/60 bg-[#fff7ed] px-3 py-2 text-xs font-semibold text-[#9a4d0b] hover:bg-[#ffedd5] disabled:opacity-50"
+                      >
+                        Ubah Jam yang Disetujui
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 rounded-md border border-[#fed7aa] bg-[#fff7ed] p-3">
+                      <div>
+                        <p className="text-xs font-semibold text-[#0a172e]">
+                          Koreksi Jam Overtime
+                        </p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                          Karyawan sebelumnya sudah menerima persetujuan ini.
+                          Masukkan alasan yang jelas agar perubahan dan dampak
+                          pada estimasi bayaran dapat dipahami.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {adjustmentDurationFields.map((field, index) => (
+                          <div key={field.label}>
+                            <label
+                              htmlFor={`overtime-adjust-${index}`}
+                              className="mb-1 block text-[11px] font-medium text-slate-500"
+                            >
+                              {field.label}
+                            </label>
+                            <input
+                              id={`overtime-adjust-${index}`}
+                              type="number"
+                              min={0}
+                              max={field.max}
+                              step={1}
+                              value={field.value}
+                              onChange={(event) => {
+                                field.onChange(event.target.value);
+                                setDurationError(null);
+                                setAdjustmentError(null);
+                              }}
+                              className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-[#ef8423] focus:outline-none"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[11px] font-mono text-slate-600 tabular-nums">
+                        Durasi baru:{' '}
+                        {parsedDuration
+                          ? formatDurationFromSeconds(parsedDuration.totalSeconds)
+                          : '—'}{' '}
+                        · Estimasi bayaran:{' '}
+                        {parsedDuration ? formatRupiah(estimatedAdjustedPay) : '—'}
+                      </p>
+                      <div>
+                        <label
+                          htmlFor="overtime-adjustment-note"
+                          className="mb-1 block text-[11px] font-semibold text-[#0a172e]"
+                        >
+                          Alasan perubahan (wajib)
+                        </label>
+                        <textarea
+                          id="overtime-adjustment-note"
+                          rows={3}
+                          value={adjustmentNote}
+                          onChange={(event) => {
+                            setAdjustmentNote(event.target.value);
+                            setAdjustmentError(null);
+                          }}
+                          placeholder="Contoh: Koreksi berdasarkan catatan kehadiran; waktu lembur aktual berbeda."
+                          className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-[#ef8423] focus:outline-none"
+                        />
+                      </div>
+                      {(durationError || adjustmentError) && (
+                        <p role="alert" className="text-xs text-[#DC2626]">
+                          {durationError || adjustmentError}
+                        </p>
+                      )}
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleTriggerAdjustment}
+                          disabled={isUpdating}
+                          className="rounded-md bg-[#ef8423] px-3 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-50"
+                        >
+                          Simpan Perubahan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAdjustApprovedMode(false);
+                            setAdjustmentError(null);
+                            setDurationError(null);
+                          }}
+                          disabled={isUpdating}
+                          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Action Panel */}
               {activeActorType && (
@@ -656,8 +910,14 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                             </span>
                           </div>
                           <p className="font-mono tabular-nums text-slate-400">
-                            Diajukan awal: {formatDurationFromSeconds(requestedSeconds)}
+                            Diajukan: {formatDurationFromSeconds(requestedSeconds)}
                           </p>
+                          {isDurationReducedInForm && (
+                            <p className="font-medium text-amber-700">
+                              Pengurangan jam dan alasan akan dicatat serta
+                              diberitahukan kepada karyawan.
+                            </p>
+                          )}
                         </div>
 
                         {durationError && (
@@ -670,18 +930,33 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                       <div>
                         <label
                           htmlFor="overtime-approve-note"
-                          className="block text-[11px] text-slate-500 mb-1"
+                          className="block text-[11px] text-slate-600 mb-1"
                         >
-                          Catatan opsional
+                          {isDurationReducedInForm
+                            ? 'Alasan pengurangan jam (wajib)'
+                            : 'Catatan persetujuan (opsional)'}
                         </label>
                         <input
                           id="overtime-approve-note"
                           type="text"
+                          required={isDurationReducedInForm}
                           value={decisionNote}
-                          onChange={(e) => setDecisionNote(e.target.value)}
-                          placeholder="Catatan persetujuan (opsional)"
+                          onChange={(e) => {
+                            setDecisionNote(e.target.value);
+                            setNoteError(null);
+                          }}
+                          placeholder={
+                            isDurationReducedInForm
+                              ? 'Contoh: Aktual 3 jam berdasarkan catatan kehadiran.'
+                              : 'Tambahkan catatan jika diperlukan'
+                          }
                           className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
                         />
+                        {noteError && (
+                          <p role="alert" className="mt-1 text-xs text-[#DC2626]">
+                            {noteError}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )}
@@ -795,7 +1070,9 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         }
         description={
           pendingDecision === 'APPROVED'
-            ? 'Anda akan menyetujui overtime ini sebagai Atasan Langsung. Status akhir pengajuan menjadi Disetujui.'
+            ? isDurationReducedInForm
+              ? 'Durasi yang disetujui lebih singkat dari pengajuan. Alasan pengurangan akan dicatat dan diberitahukan kepada karyawan.'
+              : 'Anda akan menyetujui overtime ini sebagai Atasan Langsung. Status akhir pengajuan menjadi Disetujui.'
             : 'Anda akan menolak pengajuan overtime ini sebagai Atasan Langsung. Pengajuan yang ditolak bersifat final dan tercatat di riwayat karyawan.'
         }
         details={[
@@ -845,6 +1122,26 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         isLoading={isUpdating}
         onConfirm={handleConfirmDecision}
         onCancel={() => setPendingDecision(null)}
+      />
+      <ConfirmModal
+        open={pendingAdjustment}
+        title="Konfirmasi Perubahan Jam Overtime"
+        description="Jam overtime yang sudah disetujui akan diperbarui. Karyawan akan melihat perubahan, alasan, dan estimasi bayaran terbaru di riwayat overtime."
+        details={[
+          { label: 'Durasi sebelumnya', value: formatDurationFromSeconds(currentTotalSeconds) },
+          {
+            label: 'Durasi baru',
+            value: parsedDuration
+              ? formatDurationFromSeconds(parsedDuration.totalSeconds)
+              : '—',
+          },
+          { label: 'Alasan', value: adjustmentNote.trim() },
+        ]}
+        confirmLabel="Ya, Perbarui dan Beri Tahu"
+        variant="success"
+        isLoading={isUpdating}
+        onConfirm={handleConfirmAdjustment}
+        onCancel={() => setPendingAdjustment(false)}
       />
     </>
   );

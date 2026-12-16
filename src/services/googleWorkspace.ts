@@ -357,6 +357,27 @@ export async function submitOvertimeDecision(
   });
 }
 
+export async function adjustApprovedOvertime(
+  scriptUrl: string,
+  idToken: string,
+  overtimeId: string,
+  approvedHours: number,
+  note: string
+): Promise<boolean> {
+  const result = await callAppsScript<{
+    ok: boolean;
+    error?: string;
+    notificationSent?: boolean;
+  }>(scriptUrl, {
+    action: 'adjustApprovedOvertime',
+    idToken,
+    overtimeId,
+    approvedHours,
+    note: note.trim(),
+  });
+  return result.notificationSent !== false;
+}
+
 export async function fetchOvertimeEvidencePreview(
   scriptUrl: string,
   idToken: string,

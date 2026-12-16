@@ -106,6 +106,7 @@ const OVERTIME_HEADERS = [
   'requested_duration_hours',
   'bank_name',
   'bank_account_number',
+  'adjustment_history',
 ];
 
 // Menyesuaikan kolom HR, akses overtime, dan rekening profil karyawan
@@ -179,6 +180,7 @@ const OVT_COL = {
   REQUESTED_DURATION_HOURS: 25,
   BANK_NAME: 26,
   BANK_ACCOUNT_NUMBER: 27,
+  ADJUSTMENT_HISTORY: 28,
 };
 
 function onOpen() {
@@ -361,6 +363,10 @@ function doPost(e) {
 
     if (action === 'overtimeDecision') {
       return jsonOut_(handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload));
+    }
+
+    if (action === 'adjustApprovedOvertime') {
+      return jsonOut_(handleAdjustApprovedOvertime_(ss, cfg, users, authUser, resolvedRole, payload));
     }
 
     if (action === 'getOvertimeEvidencePreview') {
@@ -1182,6 +1188,10 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   if (statusSup !== 'PENDING') {
     throw new Error('Tahap persetujuan atasan sudah selesai diputuskan.');
   }
+  const hasReducedHours = finalDurationHours < existingReqHours - (1 / 7200);
+  if (decision === 'APPROVED' && hasReducedHours && note.length < 4) {
+    throw new Error('Alasan pengurangan jam wajib diisi (minimal 4 karakter).');
+  }
   if (!rowSupEmail && effectiveSupEmail) {
     sheet.getRange(rowNum, OVT_COL.SUPERVISOR_EMAIL).setValue(effectiveSupEmail);
   }
@@ -1212,6 +1222,14 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
     Math.abs(existingReqHours - finalDurationHours) >= (1 / 7200)
       ? formatOvertimeHmsServer_(finalDurationHours) + ' (diajukan: ' + formatOvertimeHmsServer_(existingReqHours) + ')'
       : formatOvertimeHmsServer_(finalDurationHours);
+  const employeeNoteText =
+    decision === 'REJECTED'
+      ? 'Alasan penolakan: ' + note + '\\n'
+      : hasReducedHours
+        ? 'Alasan pengurangan jam: ' + note + '\\n'
+        : note
+          ? 'Catatan atasan: ' + note + '\\n'
+          : '';
 
   if (empEmail && (overall === 'Disetujui' || overall === 'Ditolak Atasan')) {
     try {
@@ -1222,7 +1240,11 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
           'Status pengajuan overtime ' + overtimeId + ' (' +
           hoursSummaryText +
           ') kini: ' + overall + '.\\n' +
-          (note ? 'Catatan: ' + note + '\\n' : '')
+          (decision === 'APPROVED'
+            ? 'Durasi diajukan: ' + formatOvertimeHmsServer_(existingReqHours) + '\\n' +
+              'Durasi disetujui: ' + formatOvertimeHmsServer_(finalDurationHours) + '\\n'
+            : '') +
+          employeeNoteText
       );
     } catch (mailErr) {
       Logger.log('Overtime employee notify skipped: ' + mailErr);
@@ -1230,6 +1252,106 @@ function handleOvertimeDecision_(ss, cfg, users, authUser, resolvedRole, payload
   }
 
   return { ok: true, overallStatus: overall };
+}
+
+function handleAdjustApprovedOvertime_(ss, cfg, users, authUser, resolvedRole, payload) {
+  if (resolvedRole === 'admin_1' || resolvedRole === 'hr') {
+    throw new Error('Role Anda tidak memiliki akses untuk mengubah jam overtime.');
+  }
+
+  const overtimeId = String(payload.overtimeId || '').trim();
+  const note = String(payload.note || '').trim();
+  const approvedHours = Number(String(payload.approvedHours || '').replace(',', '.').trim());
+  if (!overtimeId) throw new Error('ID overtime wajib diisi.');
+  if (note.length < 4) throw new Error('Alasan perubahan wajib diisi (minimal 4 karakter).');
+  if (!isFinite(approvedHours) || approvedHours <= 0 || approvedHours > 24) {
+    throw new Error('Durasi baru harus lebih dari 0 dan maksimal 24 jam.');
+  }
+
+  const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_OVERTIMES);
+  const rowNum = findClaimRowById_(sheet, overtimeId);
+  if (rowNum < 2) throw new Error('Data overtime tidak ditemukan.');
+  const row = sheet.getRange(rowNum, 1, 1, OVT_COL.ADJUSTMENT_HISTORY).getValues()[0];
+  const employeeEmail = String(row[OVT_COL.EMPLOYEE_EMAIL - 1] || '').toLowerCase().trim();
+  const employeeName = String(row[OVT_COL.EMPLOYEE_NAME - 1] || '').trim();
+  const rowSupervisorEmail = String(row[OVT_COL.SUPERVISOR_EMAIL - 1] || '').toLowerCase().trim();
+  const employee = users.find(function (user) {
+    return user.email === employeeEmail;
+  });
+  const profileSupervisorEmail = String((employee && employee.supervisorEmail) || '')
+    .toLowerCase()
+    .trim();
+  const isAllowedSupervisor =
+    resolvedRole === 'admin_2' ||
+    (rowSupervisorEmail && rowSupervisorEmail === authUser.email) ||
+    (profileSupervisorEmail && profileSupervisorEmail === authUser.email);
+  if (!isAllowedSupervisor) {
+    throw new Error('Anda bukan approver overtime yang ditunjuk untuk pengajuan ini.');
+  }
+
+  const status = String(row[OVT_COL.STATUS_SUPERVISOR - 1] || '').toUpperCase().trim();
+  if (status !== 'APPROVED') {
+    throw new Error('Jam hanya dapat diubah setelah overtime disetujui.');
+  }
+  const previousHours = Number(row[OVT_COL.DURATION_HOURS - 1]) || 0;
+  if (Math.abs(previousHours - approvedHours) < (1 / 7200)) {
+    throw new Error('Durasi baru sama dengan durasi yang saat ini disetujui.');
+  }
+
+  const rawHistory = String(row[OVT_COL.ADJUSTMENT_HISTORY - 1] || '').trim();
+  let history = [];
+  if (rawHistory) {
+    try {
+      history = JSON.parse(rawHistory);
+    } catch (error) {
+      throw new Error('Riwayat perubahan overtime tidak dapat dibaca; hubungi administrator.');
+    }
+    if (!Array.isArray(history)) {
+      throw new Error('Riwayat perubahan overtime tidak valid; hubungi administrator.');
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const finalHours = Math.round(approvedHours * 1000000) / 1000000;
+  const finalMinutes = Math.round(finalHours * 60 * 100) / 100;
+  history.push({
+    previousDurationHours: previousHours,
+    newDurationHours: finalHours,
+    note: note,
+    actedAt: nowIso,
+    actorEmail: authUser.email,
+  });
+
+  sheet.getRange(rowNum, OVT_COL.DURATION_MINUTES).setValue(finalMinutes);
+  sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setNumberFormat('0.00####');
+  sheet.getRange(rowNum, OVT_COL.DURATION_HOURS).setValue(finalHours);
+  sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setNumberFormat('"Rp "#,##0');
+  sheet.getRange(rowNum, OVT_COL.TOTAL_BAYARAN).setValue(
+    computeOvertimePayServer_(finalHours, cfg || {})
+  );
+  sheet.getRange(rowNum, OVT_COL.ADJUSTMENT_HISTORY).setValue(JSON.stringify(history));
+  sheet.getRange(rowNum, OVT_COL.UPDATED_AT).setValue(nowIso);
+
+  let notificationSent = true;
+  try {
+    MailApp.sendEmail(
+      employeeEmail,
+      '[People Space] Perubahan jam overtime ' + overtimeId,
+      'Halo ' + employeeName + ',\n\n' +
+        'Jam overtime ' + overtimeId + ' yang sebelumnya sudah disetujui mengalami perubahan.\n' +
+        'Durasi sebelumnya: ' + formatOvertimeHmsServer_(previousHours) + '\n' +
+        'Durasi terbaru: ' + formatOvertimeHmsServer_(finalHours) + '\n' +
+        'Estimasi bayaran terbaru: Rp ' +
+        Math.round(computeOvertimePayServer_(finalHours, cfg || {})).toLocaleString('id-ID') + '\n' +
+        'Alasan perubahan: ' + note + '\n\n' +
+        'Silakan lihat detail dan riwayat perubahan pada menu Overtime. Jika ada pertanyaan, hubungi atasan langsung Anda.'
+    );
+  } catch (mailErr) {
+    notificationSent = false;
+    Logger.log('Approved overtime adjustment notify failed: ' + mailErr);
+  }
+
+  return { ok: true, notificationSent: notificationSent };
 }
 
 function handleGetOvertimeEvidencePreview_(ss, cfg, users, authUser, resolvedRole, payload) {
@@ -1810,6 +1932,9 @@ function readOvertimes_(ss, cfg) {
       durationMinutes: durationMinutes,
       durationHours: durationHours,
       requestedDurationHours: requestedDurationHours,
+      adjustmentHistory: parseOvertimeAdjustmentHistory_(
+        r[OVT_COL.ADJUSTMENT_HISTORY - 1]
+      ),
       reason: String(r[OVT_COL.REASON - 1] || ''),
       evidenceFileId: String(r[OVT_COL.EVIDENCE_FILE_ID - 1] || ''),
       evidenceUrl: String(r[OVT_COL.EVIDENCE_URL - 1] || ''),
@@ -1830,6 +1955,21 @@ function readOvertimes_(ss, cfg) {
     });
   });
   return list.reverse();
+}
+
+function parseOvertimeAdjustmentHistory_(rawValue) {
+  const raw = String(rawValue || '').trim();
+  if (!raw) return [];
+  let history;
+  try {
+    history = JSON.parse(raw);
+  } catch (error) {
+    throw new Error('Riwayat perubahan overtime tidak dapat dibaca; hubungi administrator.');
+  }
+  if (!Array.isArray(history)) {
+    throw new Error('Riwayat perubahan overtime tidak valid; hubungi administrator.');
+  }
+  return history;
 }
 
 function findClaimRowById_(sheet, claimId) {

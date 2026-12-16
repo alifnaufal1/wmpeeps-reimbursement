@@ -90,8 +90,17 @@ export interface OvertimeRecord {
   overallStatus: OvertimeOverallStatus;
   totalBayaran?: number;
   requestedDurationHours?: number;
+  adjustmentHistory?: OvertimeAdjustment[];
   bankName: string;
   bankAccountNumber: string;
+}
+
+export interface OvertimeAdjustment {
+  previousDurationHours: number;
+  newDurationHours: number;
+  note: string;
+  actedAt: string;
+  actorEmail: string;
 }
 
 export interface WhitelistUser {
