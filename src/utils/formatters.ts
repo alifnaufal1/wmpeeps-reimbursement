@@ -57,17 +57,10 @@ export function computeOverallStatus(
 }
 
 export function computeOvertimeOverallStatus(
-  statusSupervisor: ApprovalStatus,
-  statusHr: ApprovalStatus,
-  supervisorEmail = ''
+  statusSupervisor: ApprovalStatus
 ): OvertimeOverallStatus {
   if (statusSupervisor === 'REJECTED') return 'Ditolak Atasan';
   if (statusSupervisor === 'APPROVED') return 'Disetujui';
-  const hasSup = Boolean(supervisorEmail.trim());
-  if (!hasSup) {
-    if (statusHr === 'REJECTED') return 'Ditolak HR';
-    if (statusHr === 'APPROVED') return 'Disetujui';
-  }
   return 'Menunggu Atasan';
 }
 
@@ -224,7 +217,31 @@ function escapeCsvCell(val: unknown): string {
   return str;
 }
 
-export function exportClaimsToCsv(claims: ReimbursementClaim[]): void {
+export interface CsvDateRange {
+  startDate?: string;
+  endDate?: string;
+}
+
+function getCsvDateSuffix(dateRange?: CsvDateRange): string {
+  if (!dateRange?.startDate && !dateRange?.endDate) return '';
+  return `${dateRange.startDate || 'awal'}-${dateRange.endDate || 'akhir'}`;
+}
+
+export function isDateWithinRange(
+  dateValue: string,
+  startDate: string,
+  endDate: string
+): boolean {
+  if (!startDate && !endDate) return true;
+  if (!dateValue) return false;
+  return (!startDate || dateValue >= startDate) &&
+    (!endDate || dateValue <= endDate);
+}
+
+export function exportClaimsToCsv(
+  claims: ReimbursementClaim[],
+  dateRange?: CsvDateRange
+): void {
   const headers = [
     'ID Klaim',
     'Tanggal Pengajuan',
@@ -281,9 +298,12 @@ export function exportClaimsToCsv(claims: ReimbursementClaim[]): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
+  const dateSuffix = getCsvDateSuffix(dateRange);
   link.setAttribute(
     'download',
-    `people-space-reimbursement-${new Date().toISOString().slice(0, 10)}.csv`
+    dateSuffix
+      ? `people-space-reimbursement-${dateSuffix}.csv`
+      : `people-space-reimbursement-${new Date().toISOString().slice(0, 10)}.csv`
   );
   document.body.appendChild(link);
   link.click();
@@ -295,7 +315,8 @@ export function exportOvertimesToCsv(
   overtimes: OvertimeRecord[],
   hrName: string,
   users: WhitelistUser[] = [],
-  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA
+  umpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
+  dateRange?: CsvDateRange
 ): void {
   const userMap = new Map<string, WhitelistUser>();
   users.forEach((u) => userMap.set(u.email.toLowerCase(), u));
@@ -373,9 +394,12 @@ export function exportOvertimesToCsv(
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
+  const dateSuffix = getCsvDateSuffix(dateRange);
   link.setAttribute(
     'download',
-    `people-space-overtime-${new Date().toISOString().slice(0, 10)}.csv`
+    dateSuffix
+      ? `people-space-overtime-${dateSuffix}.csv`
+      : `people-space-overtime-${new Date().toISOString().slice(0, 10)}.csv`
   );
   document.body.appendChild(link);
   link.click();

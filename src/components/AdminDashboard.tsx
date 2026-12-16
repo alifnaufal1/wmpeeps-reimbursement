@@ -10,6 +10,7 @@ import {
   exportClaimsToCsv,
   formatDateId,
   formatRupiah,
+  isDateWithinRange,
 } from '../utils/formatters';
 import { downloadClaimPdf } from '../utils/pdfExport';
 import { PaginationBar } from './PaginationBar';
@@ -55,10 +56,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
   const [filter, setFilter] = useState<AdminFilter>(getDefaultFilter(role));
   const [searchQuery, setSearchQuery] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
+  const dateRangeError =
+    startDate && endDate && startDate > endDate
+      ? 'Tanggal awal tidak boleh melewati tanggal akhir.'
+      : null;
 
   useEffect(() => {
     setFilter(getDefaultFilter(role));
@@ -101,14 +108,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const metrics = useMemo(() => {
-    const myQueue = claims.filter(needsMyAction);
-    const waitingFinance = claims.filter(
+    const dateScopedClaims = claims.filter(
+      (c) =>
+        !dateRangeError &&
+        isDateWithinRange(c.expenseDate, startDate, endDate)
+    );
+    const myQueue = dateScopedClaims.filter(needsMyAction);
+    const waitingFinance = dateScopedClaims.filter(
       (c) => c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'APPROVED'
     );
-    const hrgaApproved = claims.filter((c) => c.statusAdmin2 === 'APPROVED');
-    const approved = claims.filter((c) => c.overallStatus === 'Disetujui');
+    const hrgaApproved = dateScopedClaims.filter((c) => c.statusAdmin2 === 'APPROVED');
+    const approved = dateScopedClaims.filter((c) => c.overallStatus === 'Disetujui');
     const approvedNominal = approved.reduce((s, c) => s + c.amount, 0);
-    const rejected = claims.filter((c) => c.overallStatus === 'Ditolak');
+    const rejected = dateScopedClaims.filter((c) => c.overallStatus === 'Ditolak');
     return {
       myQueueCount: myQueue.length,
       waitingFinanceCount: waitingFinance.length,
@@ -117,11 +129,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       approvedNominal,
       rejectedCount: rejected.length,
     };
-  }, [claims, role]);
+  }, [claims, role, startDate, endDate, dateRangeError]);
 
   const filteredClaims = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return claims.filter((c) => {
+      if (
+        !isDateWithinRange(c.expenseDate, startDate, endDate) ||
+        dateRangeError
+      ) {
+        return false;
+      }
       const isPendingFinance =
         c.statusAdmin1 === 'PENDING' && c.statusAdmin2 === 'APPROVED';
       const isPendingHrga =
@@ -155,11 +173,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         Boolean(profile?.branchName.toLowerCase().includes(q))
       );
     });
-  }, [claims, filter, searchQuery, role, userByEmail]);
+  }, [
+    claims,
+    filter,
+    searchQuery,
+    role,
+    userByEmail,
+    startDate,
+    endDate,
+    dateRangeError,
+  ]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, searchQuery, pageSize]);
+  }, [filter, searchQuery, pageSize, startDate, endDate]);
 
   const totalPages = Math.max(1, Math.ceil(filteredClaims.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -213,6 +240,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      {dateRangeError && (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700"
+        >
+          {dateRangeError}
+        </p>
+      )}
       {pdfDownloadError && (
         <p
           role="alert"
@@ -312,7 +347,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ariaLabel="Filter status antrean reimbursement"
           />
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3">
+            <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+              Tanggal pengeluaran
+            </span>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap">
+              <span>Dari</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(event) => setStartDate(event.target.value)}
+                aria-label="Tanggal pengeluaran mulai"
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap">
+              <span>Sampai</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(event) => setEndDate(event.target.value)}
+                aria-label="Tanggal pengeluaran akhir"
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+              />
+            </label>
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="text-xs font-semibold text-[#033367] hover:underline whitespace-nowrap"
+              >
+                Reset tanggal
+              </button>
+            )}
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
@@ -326,7 +396,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               type="button"
-              onClick={() => exportClaimsToCsv(filteredClaims)}
+              onClick={() =>
+                exportClaimsToCsv(filteredClaims, { startDate, endDate })
+              }
               disabled={filteredClaims.length === 0}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
             >

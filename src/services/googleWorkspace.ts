@@ -166,7 +166,6 @@ export async function loadWorkspaceBundle(
     })),
     overtimes: res.bundle.overtimes || [],
     isSupervisor: Boolean(res.bundle.isSupervisor),
-    isHrOvertime: Boolean(res.bundle.isHrOvertime),
   };
 }
 
@@ -338,7 +337,7 @@ export async function submitOvertimeDecision(
   scriptUrl: string,
   idToken: string,
   overtimeId: string,
-  actorType: 'supervisor' | 'hr',
+  actorType: 'supervisor',
   decision: 'APPROVED' | 'REJECTED',
   note: string,
   approvedHours?: number

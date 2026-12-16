@@ -23,6 +23,7 @@ import {
   formatHoursCompact,
   formatOvertimeDuration,
   formatRupiah,
+  isDateWithinRange,
   getOvertimeSeconds,
 } from '../utils/formatters';
 import { downloadOvertimePdf } from '../utils/pdfExport';
@@ -61,7 +62,6 @@ type OvertimeFilter =
   | 'ALL'
   | 'NEEDS_MY_ACTION'
   | 'Menunggu Atasan'
-  | 'Menunggu HR'
   | 'Disetujui'
   | 'REJECTED_ANY';
 
@@ -73,16 +73,6 @@ type BulkOvertimeResult = {
   decision?: BulkOvertimeAction;
   error?: string;
 };
-
-function formatMonthLabelId(ym: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(ym);
-  if (!match) return ym;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
-  return new Intl.DateTimeFormat('id-ID', {
-    month: 'long',
-    year: 'numeric',
-  }).format(date);
-}
 
 export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   mode,
@@ -111,7 +101,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [filter, setFilter] = useState<OvertimeFilter>(
     mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL'
   );
-  const [monthFilter, setMonthFilter] = useState<string>('ALL');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -127,6 +118,14 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const [bulkResult, setBulkResult] = useState<BulkOvertimeResult | null>(null);
   const selectAllInputRef = useRef<HTMLInputElement>(null);
   const [pdfDownloadError, setPdfDownloadError] = useState<string | null>(null);
+  const dateRangeError =
+    startDate && endDate && startDate > endDate
+      ? 'Tanggal awal tidak boleh melewati tanggal akhir.'
+      : null;
+  const dateRangeLabel =
+    startDate || endDate
+      ? `${startDate || 'Awal'} – ${endDate || 'Sekarang'}`
+      : 'Semua periode';
 
   useEffect(() => {
     setFilter(mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'ALL');
@@ -139,8 +138,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   const needsMyAction = (o: OvertimeRecord): boolean => {
     if (
       o.overallStatus === 'Disetujui' ||
-      o.overallStatus === 'Ditolak Atasan' ||
-      o.overallStatus === 'Ditolak HR'
+      o.overallStatus === 'Ditolak Atasan'
     ) {
       return false;
     }
@@ -169,16 +167,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     return false;
   };
 
-  const monthOptions = useMemo(() => {
-    const set = new Set<string>();
-    overtimes.forEach((o) => {
-      if (o.overtimeDate && /^\d{4}-\d{2}/.test(o.overtimeDate)) {
-        set.add(o.overtimeDate.slice(0, 7));
-      }
-    });
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [overtimes]);
-
   const employeeOptions = useMemo(() => {
     const map = new Map<string, string>();
     overtimes.forEach((o) => {
@@ -192,9 +180,12 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [overtimes, userByEmail]);
 
-  const monthAndEmployeeScoped = useMemo(() => {
+  const dateAndEmployeeScoped = useMemo(() => {
     return overtimes.filter((o) => {
-      if (monthFilter !== 'ALL' && !o.overtimeDate.startsWith(monthFilter)) {
+      if (
+        !isDateWithinRange(o.overtimeDate, startDate, endDate) ||
+        dateRangeError
+      ) {
         return false;
       }
       if (
@@ -205,35 +196,28 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       }
       return true;
     });
-  }, [overtimes, monthFilter, employeeFilter]);
+  }, [overtimes, startDate, endDate, employeeFilter, dateRangeError]);
 
   const metrics = useMemo(() => {
-    const myQueue = monthAndEmployeeScoped.filter(needsMyAction);
-    const waitingNext = monthAndEmployeeScoped.filter((o) =>
-      mode === 'hr'
-        ? o.overallStatus === 'Menunggu Atasan'
-        : o.statusSupervisor === 'PENDING' && o.statusHr === 'APPROVED'
+    const myQueue = dateAndEmployeeScoped.filter(needsMyAction);
+    const waitingNext = dateAndEmployeeScoped.filter(
+      (o) => o.statusSupervisor === 'PENDING'
     );
-    const waitingAny = monthAndEmployeeScoped.filter(
-      (o) =>
-        o.overallStatus === 'Menunggu' ||
-        o.overallStatus === 'Menunggu Atasan' ||
-        o.overallStatus === 'Menunggu HR'
+    const waitingAny = dateAndEmployeeScoped.filter(
+      (o) => o.overallStatus === 'Menunggu Atasan'
     );
-    const approved = monthAndEmployeeScoped.filter(
+    const approved = dateAndEmployeeScoped.filter(
       (o) => o.overallStatus === 'Disetujui'
     );
     const approvedSeconds = approved.reduce(
       (sum, o) => sum + getOvertimeSeconds(o.durationHours, o.durationMinutes),
       0
     );
-    const rejected = monthAndEmployeeScoped.filter(
-      (o) =>
-        o.overallStatus === 'Ditolak Atasan' ||
-        o.overallStatus === 'Ditolak HR'
+    const rejected = dateAndEmployeeScoped.filter(
+      (o) => o.overallStatus === 'Ditolak Atasan'
     );
     return {
-      totalCount: monthAndEmployeeScoped.length,
+      totalCount: dateAndEmployeeScoped.length,
       myQueueCount: myQueue.length,
       waitingNextCount: waitingNext.length,
       waitingAnyCount: waitingAny.length,
@@ -242,7 +226,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       rejectedCount: rejected.length,
     };
   }, [
-    monthAndEmployeeScoped,
+    dateAndEmployeeScoped,
     mode,
     normalizedCurrent,
     userByEmail,
@@ -251,12 +235,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
   const filteredOvertimes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return monthAndEmployeeScoped.filter((o) => {
+    return dateAndEmployeeScoped.filter((o) => {
       if (filter === 'NEEDS_MY_ACTION' && !needsMyAction(o)) return false;
       if (
         filter === 'REJECTED_ANY' &&
-        o.overallStatus !== 'Ditolak Atasan' &&
-        o.overallStatus !== 'Ditolak HR'
+        o.overallStatus !== 'Ditolak Atasan'
       ) {
         return false;
       }
@@ -282,7 +265,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       );
     });
   }, [
-    monthAndEmployeeScoped,
+    dateAndEmployeeScoped,
     filter,
     searchQuery,
     userByEmail,
@@ -314,7 +297,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       }
     >();
 
-    monthAndEmployeeScoped.forEach((o) => {
+    dateAndEmployeeScoped.forEach((o) => {
       const email = o.employeeEmail.toLowerCase();
       const profile = userByEmail.get(email);
       const existing = map.get(email) || {
@@ -340,10 +323,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           o.durationMinutes
         );
         existing.approvedPay += getOvertimePay(o);
-      } else if (
-        o.overallStatus === 'Ditolak Atasan' ||
-        o.overallStatus === 'Ditolak HR'
-      ) {
+      } else if (o.overallStatus === 'Ditolak Atasan') {
         existing.rejectedCount += 1;
       } else {
         existing.pendingCount += 1;
@@ -361,11 +341,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           item.meta.toLowerCase().includes(q)
       )
       .sort((a, b) => b.approvedSeconds - a.approvedSeconds || a.name.localeCompare(b.name));
-  }, [monthAndEmployeeScoped, userByEmail, searchQuery, overtimeUmpJakarta]);
+  }, [dateAndEmployeeScoped, userByEmail, searchQuery, overtimeUmpJakarta]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, monthFilter, employeeFilter, searchQuery, pageSize, viewMode]);
+  }, [filter, startDate, endDate, employeeFilter, searchQuery, pageSize, viewMode]);
 
   useEffect(() => {
     setSelectedOvertimeIds(new Set());
@@ -373,7 +353,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     setBulkRejectNote('');
     setBulkRejectError(null);
     setBulkResult(null);
-  }, [mode, filter, monthFilter, employeeFilter, searchQuery, viewMode]);
+  }, [mode, filter, startDate, endDate, employeeFilter, searchQuery, viewMode]);
 
   const totalPages = Math.max(
     1,
@@ -529,9 +509,18 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   ];
 
   const showEmployeeCol = mode === 'supervisor' || mode === 'hr';
+  const canViewRecap = mode === 'supervisor';
 
   return (
     <div className="space-y-5 sm:space-y-6">
+      {dateRangeError && (
+        <p
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700"
+        >
+          {dateRangeError}
+        </p>
+      )}
       {pdfDownloadError && (
         <p
           role="alert"
@@ -553,9 +542,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 {metrics.totalCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {monthFilter === 'ALL'
-                  ? 'Semua periode akun Anda'
-                  : formatMonthLabelId(monthFilter)}
+                {dateRangeLabel}
               </p>
             </div>
 
@@ -600,9 +587,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 {metrics.totalCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {monthFilter === 'ALL'
-                  ? 'Semua pengajuan tim'
-                  : formatMonthLabelId(monthFilter)}
+                {dateRangeLabel}
               </p>
             </div>
           </>
@@ -616,9 +601,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 {metrics.totalCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {monthFilter === 'ALL'
-                  ? 'Semua periode karyawan'
-                  : formatMonthLabelId(monthFilter)}
+                {dateRangeLabel}
               </p>
             </div>
 
@@ -726,15 +709,15 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 <Users className="h-4 w-4 shrink-0 text-[#ef8423]" />
                 <span>
                   Rekap Akumulasi Jam Overtime Disetujui per Karyawan
-                  {monthFilter !== 'ALL'
-                    ? ` — ${formatMonthLabelId(monthFilter)}`
+                  {dateRangeLabel !== 'Semua periode'
+                    ? ` — ${dateRangeLabel}`
                     : ''}
                 </span>
               </div>
             )}
 
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 xl:flex-nowrap xl:shrink-0">
-              {showEmployeeCol && (
+              {canViewRecap && (
                 <SegmentedTabs
                   options={viewModeOptions}
                   value={viewMode}
@@ -744,19 +727,41 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 />
               )}
 
-              <select
-                value={monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value)}
-                aria-label="Filter bulan overtime"
-                className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none"
-              >
-                <option value="ALL">Semua Bulan</option>
-                {monthOptions.map((ym) => (
-                  <option key={ym} value={ym}>
-                    {formatMonthLabelId(ym)}
-                  </option>
-                ))}
-              </select>
+              <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                Tanggal overtime
+              </span>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap">
+                <span>Dari</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => setStartDate(event.target.value)}
+                  aria-label="Tanggal overtime mulai"
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap">
+                <span>Sampai</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(event) => setEndDate(event.target.value)}
+                  aria-label="Tanggal overtime akhir"
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                />
+              </label>
+              {(startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartDate('');
+                    setEndDate('');
+                  }}
+                  className="text-xs font-semibold text-[#033367] hover:underline whitespace-nowrap"
+                >
+                  Reset tanggal
+                </button>
+              )}
 
               {showEmployeeCol && employeeOptions.length > 1 && viewMode === 'list' && (
                 <select
@@ -797,7 +802,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       filteredOvertimes,
                       hrName,
                       users,
-                      overtimeUmpJakarta
+                      overtimeUmpJakarta,
+                      { startDate, endDate }
                     )
                   }
                   disabled={filteredOvertimes.length === 0}
@@ -894,7 +900,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               />
             ))}
           </div>
-        ) : viewMode === 'recap' && showEmployeeCol ? (
+        ) : viewMode === 'recap' && canViewRecap ? (
           employeeRecap.length === 0 ? (
             <div className="px-6 py-14 text-center space-y-2">
               <p className="text-sm font-semibold text-[#0a172e]">
@@ -1140,7 +1146,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {showEmployeeCol && (
+                        {mode === 'supervisor' && (
                           <button
                             type="button"
                             onClick={() =>
@@ -1157,8 +1163,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         )}
                         {mode === 'employee' &&
                           onEditOvertime &&
-                          overtime.statusSupervisor === 'PENDING' &&
-                          overtime.statusHr === 'PENDING' && (
+                          overtime.statusSupervisor === 'PENDING' && (
                             <button
                               type="button"
                               onClick={() => onEditOvertime(overtime)}
@@ -1341,12 +1346,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                           <p className="text-[#272422] line-clamp-2">
                             {overtime.reason}
                           </p>
-                          {(overtime.overallStatus === 'Ditolak Atasan' ||
-                            overtime.overallStatus === 'Ditolak HR') &&
-                            (overtime.supervisorNote || overtime.hrNote) && (
+                          {overtime.overallStatus === 'Ditolak Atasan' &&
+                            overtime.supervisorNote && (
                               <p className="mt-1 text-[11px] text-[#DC2626]">
                                 Alasan ditolak:{' '}
-                                {overtime.hrNote || overtime.supervisorNote}
+                                {overtime.supervisorNote}
                               </p>
                             )}
                         </td>
@@ -1371,7 +1375,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
                         <td className="px-5 py-3 align-top text-right whitespace-nowrap">
                           <div className="inline-flex items-center justify-end gap-2">
-                            {showEmployeeCol && (
+                            {mode === 'supervisor' && (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1391,8 +1395,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                             )}
                             {mode === 'employee' &&
                               onEditOvertime &&
-                              overtime.statusSupervisor === 'PENDING' &&
-                              overtime.statusHr === 'PENDING' && (
+                              overtime.statusSupervisor === 'PENDING' && (
                                 <button
                                   type="button"
                                   onClick={() => onEditOvertime(overtime)}

@@ -66,7 +66,7 @@ type ActiveTab =
   | 'employee_profile'
   | 'supervisor_overtime'
   | 'admin_queue'
-  | 'hr_overtime'
+  | 'overtime_overview'
   | 'admin_settings';
 
 export default function App() {
@@ -164,17 +164,16 @@ function MainApp() {
           loaded.resolvedRole === 'setup_owner';
         const canPersonal =
           loaded.resolvedRole === 'karyawan' ||
-          ((loaded.resolvedRole === 'hr_overtime' ||
-            loaded.resolvedRole === 'super_admin' ||
+          ((loaded.resolvedRole === 'super_admin' ||
             loaded.resolvedRole === 'setup_owner') &&
             Boolean(loaded.currentUserProfile));
-        const canSettings = canReimburseAdmin || (!isFinanceOnly && loaded.isHrOvertime);
+        const canSettings = canReimburseAdmin;
         const canSupOvt =
           !isFinanceOnly &&
           (loaded.resolvedRole === 'admin_2' || loaded.isSupervisor);
         const canHrOvt =
           !isFinanceOnly &&
-          (loaded.isHrOvertime ||
+          (loaded.resolvedRole === 'hr' ||
             loaded.resolvedRole === 'super_admin' ||
             loaded.resolvedRole === 'setup_owner');
 
@@ -187,7 +186,7 @@ function MainApp() {
               Boolean(loaded.currentUserProfile)) ||
             (prev === 'supervisor_overtime' && canSupOvt) ||
             (prev === 'admin_queue' && canReimburseAdmin) ||
-            (prev === 'hr_overtime' && canHrOvt) ||
+            (prev === 'overtime_overview' && canHrOvt) ||
             (prev === 'admin_settings' && canSettings);
           if (isValid) return prev;
 
@@ -198,8 +197,8 @@ function MainApp() {
           ) {
             return 'admin_queue';
           }
-          if (loaded.resolvedRole === 'hr_overtime') {
-            return 'hr_overtime';
+          if (loaded.resolvedRole === 'hr') {
+            return 'overtime_overview';
           }
           if (loaded.resolvedRole === 'setup_owner') {
             return 'admin_settings';
@@ -407,7 +406,7 @@ function MainApp() {
 
   const handleOvertimeDecision = async (
     overtime: OvertimeRecord,
-    actorType: 'supervisor' | 'hr',
+    actorType: 'supervisor',
     decision: 'APPROVED' | 'REJECTED',
     note: string,
     approvedHours?: number
@@ -575,7 +574,6 @@ function MainApp() {
         (o) =>
           o.overallStatus !== 'Disetujui' &&
           o.overallStatus !== 'Ditolak Atasan' &&
-          o.overallStatus !== 'Ditolak HR' &&
           o.statusSupervisor === 'PENDING'
       ).length,
     [supervisorOvertimes]
@@ -629,25 +627,25 @@ function MainApp() {
   const isFinanceOnly = role === 'admin_1';
   const isSoleOvertimeApprover = role === 'admin_2';
   const isSupervisor =
-    !isFinanceOnly && (isSoleOvertimeApprover || Boolean(bundle?.isSupervisor));
-  const isHrOvertime = !isFinanceOnly && Boolean(bundle?.isHrOvertime);
+    !isFinanceOnly &&
+    role !== 'hr' &&
+    (isSoleOvertimeApprover || Boolean(bundle?.isSupervisor));
   const canViewReimbursementAdmin =
     role === 'super_admin' ||
     role === 'admin_1' ||
     role === 'admin_2' ||
     role === 'setup_owner';
-  const canManageSettings = canViewReimbursementAdmin || isHrOvertime;
+  const canManageSettings = canViewReimbursementAdmin;
   const canViewPersonalTabs =
     role === 'karyawan' ||
-    ((role === 'hr_overtime' ||
-      role === 'super_admin' ||
+    ((role === 'super_admin' ||
       role === 'setup_owner') &&
       Boolean(bundle?.currentUserProfile));
   const canEditEmployeeProfile =
     role === 'karyawan' && Boolean(bundle?.currentUserProfile);
   const canViewHrOvertime =
     !isFinanceOnly &&
-    (isHrOvertime || role === 'super_admin' || role === 'setup_owner');
+    (role === 'hr' || role === 'super_admin' || role === 'setup_owner');
 
   const admin1Name = bundle?.config.admin1Name || 'Admin Finance';
   const admin2Name = bundle?.config.admin2Name || 'Mba Mia';
@@ -660,8 +658,8 @@ function MainApp() {
         ? 'Admin Finance'
         : role === 'admin_2'
           ? 'Admin HRGA'
-          : role === 'hr_overtime'
-            ? `HR Overtime · ${hrOvertimeName}`
+          : role === 'hr'
+            ? 'HR · Overtime'
             : role === 'setup_owner'
               ? 'Setup Owner'
               : isSupervisor
@@ -671,8 +669,8 @@ function MainApp() {
   const currentBreadcrumb =
     activeTab === 'admin_queue'
       ? 'Daftar Reimbursement'
-      : activeTab === 'hr_overtime'
-        ? `Daftar Overtime (${hrOvertimeName})`
+      : activeTab === 'overtime_overview'
+        ? 'Daftar Overtime'
         : activeTab === 'supervisor_overtime'
           ? 'Persetujuan Overtime Tim'
           : activeTab === 'employee_overtime'
@@ -725,7 +723,7 @@ function MainApp() {
     ...(canViewHrOvertime
       ? [
         {
-          value: 'hr_overtime' as ActiveTab,
+          value: 'overtime_overview' as ActiveTab,
           label: 'Daftar Overtime',
         },
       ]
@@ -863,8 +861,8 @@ function MainApp() {
               {canViewHrOvertime && (
                 <button
                   type="button"
-                  onClick={() => handleSelectTab('hr_overtime')}
-                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'hr_overtime'
+                  onClick={() => handleSelectTab('overtime_overview')}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'overtime_overview'
                       ? 'bg-[#033367] text-white'
                       : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
@@ -1158,7 +1156,7 @@ function MainApp() {
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
               onBulkOvertimeDecision={handleBulkOvertimeDecision}
             />
-          ) : activeTab === 'hr_overtime' && canViewHrOvertime ? (
+          ) : activeTab === 'overtime_overview' && canViewHrOvertime ? (
             <OvertimeDashboard
               mode="hr"
               overtimes={bundle?.overtimes || []}
@@ -1204,7 +1202,9 @@ function MainApp() {
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
-              onOpenNewOvertime={() => setOvertimeFormOpen(true)}
+              onOpenNewOvertime={
+                role === 'hr' ? undefined : () => setOvertimeFormOpen(true)
+              }
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
             />
           )}
@@ -1313,7 +1313,6 @@ function MainApp() {
           currentUserEmail={user.email || ''}
           scriptUrl={scriptUrl}
           role={role}
-          isHrOvertime={isHrOvertime}
           hrName={hrOvertimeName}
           overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
           overtimePayPercent={bundle?.config.overtimePayPercent}

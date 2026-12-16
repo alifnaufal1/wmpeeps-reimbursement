@@ -70,9 +70,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const [hrOvertimeName, setHrOvertimeName] = useState(
     config.hrOvertimeName || 'HR Overtime'
   );
-  const [hrOvertimeEmail, setHrOvertimeEmail] = useState(
-    config.hrOvertimeEmail || ''
-  );
   const [driveFolderId, setDriveFolderId] = useState(config.driveFolderId || '');
   const [overtimeDriveFolderId, setOvertimeDriveFolderId] = useState(
     config.overtimeDriveFolderId || ''
@@ -112,7 +109,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setAdmin2Name(config.admin2Name || 'Mba Mia');
     setAdmin2Email(config.admin2Email || '');
     setHrOvertimeName(config.hrOvertimeName || 'HR Overtime');
-    setHrOvertimeEmail(config.hrOvertimeEmail || '');
     setDriveFolderId(config.driveFolderId || '');
     setOvertimeDriveFolderId(config.overtimeDriveFolderId || '');
     setAppsScriptUrl(config.appsScriptUrl || '');
@@ -203,12 +199,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
     const parseBulkRole = (raw?: string): UserRole | null => {
       const val = (raw || '').trim().toLowerCase();
-      if (
-        val === 'karyawan' ||
-        val === 'admin_1' ||
-        val === 'admin_2' ||
-        val === 'hr_overtime'
-      ) {
+      if (val === 'hr_overtime') return 'hr';
+      if (val === 'karyawan' || val === 'admin_1' || val === 'admin_2' || val === 'hr') {
         return val;
       }
       return null;
@@ -342,7 +334,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         admin2Name: admin2Name.trim() || 'Mba Mia',
         admin2Email: admin2Email.trim().toLowerCase(),
         hrOvertimeName: hrOvertimeName.trim() || 'HR Overtime',
-        hrOvertimeEmail: hrOvertimeEmail.trim().toLowerCase(),
         driveFolderId: parseDriveFolderId(driveFolderId),
         overtimeDriveFolderId: parseDriveFolderId(overtimeDriveFolderId),
         appsScriptUrl: appsScriptUrl.trim(),
@@ -585,8 +576,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                     <option value="admin_2">
                       Admin HRGA ({admin2Name}) · Approver Reimbursement & Overtime
                     </option>
-                    <option value="hr_overtime">
-                      HR Overtime ({hrOvertimeName})
+                    <option value="hr">
+                      HR · Hanya lihat & ekspor overtime
                     </option>
                   </select>
                 </div>
@@ -798,8 +789,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                               <option value="admin_2">
                                 Admin HRGA ({admin2Name}) · Approver Reimbursement & Overtime
                               </option>
-                              <option value="hr_overtime">
-                                HR Overtime ({hrOvertimeName})
+                              <option value="hr">
+                                HR · Hanya lihat & ekspor overtime
                               </option>
                             </select>
                           </div>
@@ -898,8 +889,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                               <option value="admin_2">
                                 Admin HRGA ({admin2Name}) · Approver Reimbursement & Overtime
                               </option>
-                              <option value="hr_overtime">
-                                HR Overtime ({hrOvertimeName})
+                              <option value="hr">
+                                HR · Hanya lihat & ekspor overtime
                               </option>
                             </select>
                           </td>
@@ -1016,18 +1007,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                 value={hrOvertimeName}
                 onChange={(e) => setHrOvertimeName(e.target.value)}
                 placeholder="HR Overtime"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-[#ef8423] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                Email Google HR Overtime (Opsional)
-              </label>
-              <input
-                type="email"
-                value={hrOvertimeEmail}
-                onChange={(e) => setHrOvertimeEmail(e.target.value)}
-                placeholder="hr@perusahaan.com"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs focus:border-[#ef8423] focus:outline-none"
               />
             </div>
@@ -1227,10 +1206,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                   : []),
                 { label: `Finance (${admin1Name})`, value: admin1Email || '(kosong)' },
                 { label: `Admin 2 (${admin2Name})`, value: admin2Email || '(kosong)' },
-                {
-                  label: `HR Overtime (${hrOvertimeName})`,
-                  value: hrOvertimeEmail || '(opsional — kosong jika hanya Admin 2)',
-                },
               ]
             : [{ label: 'Total Karyawan Terdaftar', value: `${userDrafts.length} akun` }]
         }
