@@ -311,6 +311,18 @@ export function exportClaimsToCsv(
   URL.revokeObjectURL(url);
 }
 
+function formatOvertimeClockDuration(
+  durationHours: number,
+  durationMinutes?: number
+): string {
+  const totalMinutes = Math.round(
+    getOvertimeSeconds(durationHours, durationMinutes) / 60
+  );
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}:${String(minutes).padStart(2, '0')}`;
+}
+
 export function exportOvertimesToCsv(
   overtimes: OvertimeRecord[],
   hrName: string,
@@ -334,9 +346,10 @@ export function exportOvertimesToCsv(
     'Tanggal Overtime',
     'Jam Mulai',
     'Jam Selesai',
-    'Durasi (Menit)',
     'Jam Diajukan',
     'Total Jam Disetujui',
+    'Durasi Diajukan',
+    'Durasi Disetujui',
     'Total Bayaran (IDR)',
     'Detail Overtime',
     'Email Atasan',
@@ -353,6 +366,10 @@ export function exportOvertimesToCsv(
       Number.isFinite(o.requestedDurationHours)
         ? o.requestedDurationHours
         : o.durationHours;
+    const requestedMinutes =
+      Math.abs(requestedHours - o.durationHours) < 0.0005
+        ? o.durationMinutes
+        : undefined;
     const totalPay =
       o.overallStatus === 'Disetujui' &&
       typeof o.totalBayaran === 'number' &&
@@ -372,9 +389,10 @@ export function exportOvertimesToCsv(
       o.overtimeDate,
       o.startTime,
       o.endTime,
-      o.durationMinutes,
       Number(requestedHours.toFixed(4)),
       Number(o.durationHours.toFixed(4)),
+      formatOvertimeClockDuration(requestedHours, requestedMinutes),
+      formatOvertimeClockDuration(o.durationHours, o.durationMinutes),
       totalPay,
       o.reason,
       o.supervisorEmail,

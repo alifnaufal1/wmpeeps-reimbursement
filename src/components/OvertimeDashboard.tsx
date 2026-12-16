@@ -8,7 +8,6 @@ import {
   Loader2,
   Pencil,
   Search,
-  Users,
 } from 'lucide-react';
 import {
   OvertimeRecord,
@@ -34,8 +33,8 @@ import {
   OvertimeRecapAdjustmentResult,
 } from './OvertimeRecapAdjustmentModal';
 import { PaginationBar } from './PaginationBar';
-import { SegmentedTabOption, SegmentedTabs } from './SegmentedTabs';
-import { AdminApprovalCell, OvertimeOverallStatusText } from './StatusText';
+import { SegmentedTabOption } from './SegmentedTabs';
+import { OvertimeOverallStatusText } from './StatusText';
 
 interface OvertimeDashboardProps {
   mode: 'employee' | 'supervisor' | 'hr';
@@ -197,23 +196,25 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [overtimes, userByEmail]);
 
-  const dateAndEmployeeScoped = useMemo(() => {
-    return overtimes.filter((o) => {
-      if (
-        !isDateWithinRange(o.overtimeDate, startDate, endDate) ||
-        dateRangeError
-      ) {
-        return false;
-      }
-      if (
-        employeeFilter !== 'ALL' &&
-        o.employeeEmail.toLowerCase() !== employeeFilter
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [overtimes, startDate, endDate, employeeFilter, dateRangeError]);
+  const dateScoped = useMemo(
+    () =>
+      overtimes.filter(
+        (overtime) =>
+          isDateWithinRange(overtime.overtimeDate, startDate, endDate) &&
+          !dateRangeError
+      ),
+    [overtimes, startDate, endDate, dateRangeError]
+  );
+
+  const dateAndEmployeeScoped = useMemo(
+    () =>
+      dateScoped.filter(
+        (overtime) =>
+          employeeFilter === 'ALL' ||
+          overtime.employeeEmail.toLowerCase() === employeeFilter
+      ),
+    [dateScoped, employeeFilter]
+  );
 
   const matchesOvertimeSearch = (o: OvertimeRecord, query: string): boolean => {
     if (!query) return true;
@@ -244,6 +245,17 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       (o) => o.overallStatus === 'Menunggu Atasan'
     );
     const approved = metricScopedOvertimes.filter(
+  const metricsScope =
+    viewMode === 'recap' ? dateScoped : dateAndEmployeeScoped;
+  const metrics = useMemo(() => {
+    const myQueue = metricsScope.filter(needsMyAction);
+    const waitingNext = metricsScope.filter(
+      (o) => o.statusSupervisor === 'PENDING'
+    );
+    const waitingAny = metricsScope.filter(
+      (o) => o.overallStatus === 'Menunggu Atasan'
+    );
+    const approved = metricsScope.filter(
       (o) => o.overallStatus === 'Disetujui'
     );
     const approvedSeconds = approved.reduce(
@@ -299,6 +311,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     isSoleOvertimeApprover,
     normalizedCurrent,
   ]);
+  const exportOvertimes =
+    viewMode === 'recap' ? dateScoped : filteredOvertimes;
 
   const getOvertimePay = (o: OvertimeRecord): number =>
     o.overallStatus === 'Disetujui' &&
@@ -324,7 +338,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       }
     >();
 
-    dateAndEmployeeScoped.forEach((o) => {
+    dateScoped.forEach((o) => {
       const email = o.employeeEmail.toLowerCase();
       const profile = userByEmail.get(email);
       const existing = map.get(email) || {
@@ -370,7 +384,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
           item.meta.toLowerCase().includes(q)
       )
       .sort((a, b) => b.approvedSeconds - a.approvedSeconds || a.name.localeCompare(b.name));
-  }, [dateAndEmployeeScoped, userByEmail, searchQuery, overtimeUmpJakarta]);
+  }, [dateScoped, userByEmail, searchQuery, overtimeUmpJakarta]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -509,28 +523,30 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
     }
   };
 
-  const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> =
-    mode === 'supervisor'
-      ? [
-        {
-          value: 'NEEDS_MY_ACTION',
-          label: 'Menunggu Persetujuan',
-          title: 'Menunggu persetujuan Anda sebagai Atasan / Approver Overtime',
-        },
-        { value: 'ALL', label: 'Semua' },
-        { value: 'Disetujui', label: 'Disetujui' },
-        { value: 'REJECTED_ANY', label: 'Ditolak' },
-      ]
-      : [
-        { value: 'ALL', label: 'Semua' },
-        {
-          value: 'Menunggu Atasan',
-          label: 'Menunggu Atasan',
-          title: `Menunggu keputusan ${soleOvertimeApproverName}`,
-        },
-        { value: 'Disetujui', label: 'Disetujui' },
-        { value: 'REJECTED_ANY', label: 'Ditolak' },
-      ];
+  const filterButtons: Array<SegmentedTabOption<OvertimeFilter>> = [
+    {
+      value: mode === 'supervisor' ? 'NEEDS_MY_ACTION' : 'Menunggu Atasan',
+      label: `Menunggu · ${
+        mode === 'supervisor' ? metrics.myQueueCount : metrics.waitingAnyCount
+      }`,
+      title:
+        mode === 'supervisor'
+          ? 'Menunggu persetujuan Anda sebagai Atasan / Approver Overtime'
+          : `Menunggu keputusan ${soleOvertimeApproverName}`,
+    },
+    {
+      value: 'Disetujui',
+      label: `Disetujui · ${metrics.approvedCount}`,
+    },
+    {
+      value: 'REJECTED_ANY',
+      label: `Ditolak · ${metrics.rejectedCount}`,
+    },
+    {
+      value: 'ALL',
+      label: `Semua · ${metrics.totalCount}`,
+    },
+  ];
 
   const viewModeOptions: Array<SegmentedTabOption<'list' | 'recap'>> = [
     { value: 'list', label: 'Daftar Pengajuan' },
@@ -611,9 +627,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               }`}
             >
               <p className="text-xs font-medium text-[#272422]">
-                {isSoleOvertimeApprover
-                  ? `Menunggu Persetujuan (${soleOvertimeApproverName})`
-                  : 'Antrean Atasan (Anda)'}
+                Menunggu keputusan Anda
               </p>
               <p className="mt-1.5 font-mono text-xl font-bold text-[#ef8423] tabular-nums sm:text-2xl">
                 {metrics.myQueueCount}
@@ -625,7 +639,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
             <div className="rounded-lg border border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4">
               <p className="text-xs font-medium text-slate-500">
-                Total Pengajuan Tim
+                Total pengajuan tim
               </p>
               <p className="mt-1.5 font-mono text-xl font-bold text-[#033367] tabular-nums sm:text-2xl">
                 {metrics.totalCount}
@@ -661,7 +675,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
 
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4">
           <p className="text-xs font-medium text-slate-500">
-            Total Jam Disetujui
+            {mode === 'supervisor' ? 'Jam disetujui' : 'Total Jam Disetujui'}
           </p>
           <p className="mt-1.5 font-mono text-xl font-bold text-[#16A34A] tabular-nums sm:text-2xl">
             {formatDurationFromSeconds(metrics.approvedSeconds)}
@@ -688,11 +702,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
       {bulkResult && (
         <div
           role={bulkResult.failures.length > 0 || bulkResult.error ? 'alert' : 'status'}
-          className={`rounded-md border px-4 py-3 text-xs ${
-            bulkResult.failures.length > 0 || bulkResult.error
+          className={`rounded-md border px-4 py-3 text-xs ${bulkResult.failures.length > 0 || bulkResult.error
               ? 'border-amber-200 bg-amber-50 text-amber-900'
               : 'border-green-200 bg-green-50 text-green-800'
-          }`}
+            }`}
         >
           {bulkResult.error ? (
             <p>{bulkResult.error}</p>
@@ -754,6 +767,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     : ''}
                 </span>
               </div>
+            ) : (
+              <h3 className="py-3.5 text-xs font-semibold text-[#033367]">
+                Daftar Pengajuan
+              </h3>
             )}
 
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
@@ -819,103 +836,76 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 </select>
               )}
 
-              <div className="relative w-full sm:w-64 xl:w-48">
+          <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-64">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(event) => setSearchQuery(event.target.value)}
                   placeholder={
                     showEmployeeCol
                       ? 'Cari nama, divisi, ID, atau detail...'
                       : 'Cari ID atau detail overtime...'
                   }
-                  className="w-full rounded-md border border-slate-300 pl-9 pr-3 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+                  className="w-full rounded-md border border-slate-300 py-1.5 pl-9 pr-3 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
                 />
               </div>
 
-              {showEmployeeCol && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    exportOvertimesToCsv(
-                      filteredOvertimes,
-                      hrName,
-                      users,
-                      overtimeUmpJakarta,
-                      { startDate, endDate }
-                    )
-                  }
-                  disabled={filteredOvertimes.length === 0}
-                  className="inline-flex w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#033367] hover:bg-slate-50 disabled:opacity-50 sm:w-auto"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Ekspor CSV</span>
-                </button>
-              )}
+              {showEmployeeCol &&
+                employeeOptions.length > 1 &&
+                viewMode === 'list' && (
+                  <select
+                    value={employeeFilter}
+                    onChange={(event) => setEmployeeFilter(event.target.value)}
+                    aria-label="Filter karyawan"
+                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#272422] focus:border-[#ef8423] focus:outline-none sm:w-auto sm:max-w-[200px]"
+                  >
+                    <option value="ALL">Semua Karyawan</option>
+                    {employeeOptions.map((employee) => (
+                      <option key={employee.email} value={employee.email}>
+                        {employee.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+              <span className="text-xs font-semibold text-slate-600">
+                Tanggal lembur
+              </span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(event) => setStartDate(event.target.value)}
+                aria-label="Tanggal overtime mulai"
+                className="min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+              />
+              <span className="text-xs text-slate-400" aria-hidden="true">
+                -
+              </span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(event) => setEndDate(event.target.value)}
+                aria-label="Tanggal overtime akhir"
+                className="min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-[#272422] focus:border-[#ef8423] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="whitespace-nowrap rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Reset
+              </button>
             </div>
           </div>
         </div>
-
-        {mode === 'supervisor' &&
-          viewMode === 'list' &&
-          onBulkOvertimeDecision &&
-          selectableOvertimes.length > 0 &&
-          filter !== 'Disetujui' &&
-          filter !== 'REJECTED_ANY' && (
-            <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/70 px-4 sm:px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#272422]">
-                <input
-                  ref={selectAllInputRef}
-                  type="checkbox"
-                  checked={areAllSelectableSelected}
-                  onChange={(event) =>
-                    toggleAllSelectableOvertimes(event.target.checked)
-                  }
-                  disabled={
-                    selectableOvertimes.length === 0 ||
-                    isBulkProcessing ||
-                    isRefreshing
-                  }
-                  className="h-4 w-4 rounded border-slate-300 accent-[#033367]"
-                  aria-label="Pilih semua pengajuan yang menunggu persetujuan pada semua halaman"
-                />
-                <span>
-                  Pilih semua yang menunggu ({selectableOvertimes.length})
-                </span>
-              </label>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-slate-500">
-                  {selectedOvertimes.length} dipilih
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openBulkAction('APPROVED')}
-                  disabled={
-                    selectedOvertimes.length === 0 ||
-                    isBulkProcessing ||
-                    isRefreshing
-                  }
-                  className="rounded-md bg-[#16A34A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-50"
-                >
-                  Setujui pilihan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openBulkAction('REJECTED')}
-                  disabled={
-                    selectedOvertimes.length === 0 ||
-                    isBulkProcessing ||
-                    isRefreshing
-                  }
-                  className="rounded-md bg-[#DC2626] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-50"
-                >
-                  Tolak pilihan
-                </button>
-              </div>
-            </div>
-          )}
 
         {isRefreshing && (
           <div
@@ -1021,7 +1011,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
                       <th className="px-5 py-3 whitespace-nowrap">Karyawan</th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">
-                        Total Pengajuan
+                        Pengajuan
                       </th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">
                         Menunggu
@@ -1033,10 +1023,10 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         Ditolak
                       </th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">
-                        Total Jam Disetujui
+                        Jam disetujui
                       </th>
                       <th className="px-5 py-3 text-right whitespace-nowrap">
-                        Estimasi Bayaran
+                        Estimasi
                       </th>
                       <th className="px-5 py-3 text-right whitespace-nowrap">
                         Aksi
@@ -1264,20 +1254,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       {overtime.reason}
                     </p>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                        <span>
-                          Status Atasan:{' '}
-                          <strong className="text-[#0a172e]">
-                            {overtime.statusSupervisor === 'APPROVED'
-                              ? 'Disetujui'
-                              : overtime.statusSupervisor === 'REJECTED'
-                                ? 'Ditolak'
-                                : 'Menunggu'}
-                          </strong>
-                        </span>
-                      </div>
-
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                       <div className="flex items-center gap-2">
                         {mode === 'supervisor' && (
                           <button
@@ -1316,7 +1293,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>
-                            {actionNeeded ? 'Tinjau & Bukti' : 'Detail'}
+                            {actionNeeded ? 'Tinjau' : 'Detail'}
                           </span>
                         </button>
                       </div>
@@ -1331,27 +1308,46 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th className="px-5 py-3 whitespace-nowrap">
-                      ID & Waktu Lembur
-                    </th>
+                    {mode === 'supervisor' && (
+                      <th className="w-10 px-4 py-3">
+                        <input
+                          ref={selectAllInputRef}
+                          type="checkbox"
+                          checked={areAllSelectableSelected}
+                          onChange={(event) =>
+                            toggleAllSelectableOvertimes(event.target.checked)
+                          }
+                          disabled={
+                            selectableOvertimes.length === 0 ||
+                            isBulkProcessing ||
+                            isRefreshing
+                          }
+                          className="h-4 w-4 rounded border-slate-300 accent-[#033367]"
+                          aria-label="Pilih semua pengajuan yang menunggu persetujuan pada semua halaman"
+                        />
+                      </th>
+                    )}
+                    <th className="px-4 py-3 whitespace-nowrap">ID & Waktu</th>
                     {showEmployeeCol && (
                       <th className="px-4 py-3 whitespace-nowrap">Karyawan</th>
                     )}
                     <th className="px-4 py-3 text-right whitespace-nowrap">
-                      Durasi & Bayaran
+                      Durasi
                     </th>
-                    <th className="px-4 py-3 whitespace-nowrap">
-                      Detail Overtime
-                    </th>
-                    <th className="px-4 py-3 whitespace-nowrap">Status Atasan</th>
-                    <th className="px-4 py-3 whitespace-nowrap">Status Akhir</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Detail</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Status</th>
                     <th className="px-5 py-3 text-right whitespace-nowrap">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-xs">
                   {isRefreshing && (
                     <tr aria-hidden="true" className="bg-[#fde7c2]/20">
-                      <td className="px-5 py-3">
+                      {mode === 'supervisor' && (
+                        <td className="px-4 py-3">
+                          <div className="h-4 w-4 animate-pulse rounded bg-slate-200" />
+                        </td>
+                      )}
+                      <td className="px-4 py-3">
                         <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
                         <div className="mt-1.5 h-3 w-24 animate-pulse rounded bg-slate-100" />
                       </td>
@@ -1366,9 +1362,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <div className="h-3.5 w-44 animate-pulse rounded bg-slate-100" />
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="h-3.5 w-20 animate-pulse rounded bg-slate-100" />
                       </td>
                       <td className="px-4 py-3">
                         <div className="h-3.5 w-24 animate-pulse rounded bg-slate-200" />
@@ -1391,9 +1384,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         .filter(Boolean)
                         .join(' · ')
                       : '';
-                    const supProfile = overtime.supervisorEmail
-                      ? userByEmail.get(overtime.supervisorEmail.toLowerCase())
-                      : undefined;
                     const actionNeeded = needsMyAction(overtime);
                     const hasPostApprovalAdjustment =
                       (overtime.adjustmentHistory?.length ?? 0) > 0;
@@ -1412,9 +1402,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         key={overtime.id}
                         className="transition-colors hover:bg-slate-50/80"
                       >
-                        <td className="px-5 py-3 align-top whitespace-nowrap">
-                          <div className="flex items-start gap-2">
-                            {mode === 'supervisor' && actionNeeded && (
+                        {mode === 'supervisor' && (
+                          <td className="px-4 py-3 align-top">
+                            {actionNeeded && (
                               <input
                                 type="checkbox"
                                 checked={selectedOvertimeIds.has(overtime.id)}
@@ -1425,22 +1415,21 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                                   )
                                 }
                                 disabled={isBulkProcessing || isRefreshing}
-                                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#033367]"
+                                className="h-4 w-4 rounded border-slate-300 accent-[#033367]"
                                 aria-label={`Pilih pengajuan overtime ${overtime.id}`}
                               />
                             )}
-                            <div>
-                              <p className="font-mono font-semibold text-[#0a172e]">
-                                {overtime.id}
-                              </p>
-                              <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
-                                {formatDateId(overtime.overtimeDate)}
-                              </p>
-                              <p className="text-[11px] font-mono text-slate-500 tabular-nums">
-                                {overtime.startTime} – {overtime.endTime}
-                              </p>
-                            </div>
-                          </div>
+                          </td>
+                        )}
+
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
+                          <p className="font-mono font-semibold text-[#0a172e]">
+                            {overtime.id}
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                            {formatDateId(overtime.overtimeDate)} ·{' '}
+                            {overtime.startTime}–{overtime.endTime}
+                          </p>
                         </td>
 
                         {showEmployeeCol && (
@@ -1466,21 +1455,6 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                               overtime.durationMinutes
                             )}
                           </p>
-                          <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
-                            {formatHoursCompact(overtime.durationHours)}
-                          </p>
-                          {typeof overtime.requestedDurationHours === 'number' &&
-                            Math.abs(
-                              overtime.requestedDurationHours -
-                              overtime.durationHours
-                            ) >= 0.0005 && (
-                              <p className="text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
-                                Diajukan:{' '}
-                                {formatOvertimeDuration(
-                                  overtime.requestedDurationHours
-                                )}
-                              </p>
-                            )}
                           <p className="text-[11px] font-mono font-semibold text-[#033367] tabular-nums mt-0.5">
                             {formatRupiah(getOvertimePay(overtime))}
                           </p>
@@ -1513,21 +1487,21 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         </td>
 
                         <td className="px-4 py-3 align-top">
-                          <AdminApprovalCell
-                            status={overtime.statusSupervisor}
-                            adminLabel={
-                              supProfile?.fullName ||
-                              overtime.supervisorEmail ||
-                              soleOvertimeApproverName ||
-                              'Atasan'
-                            }
-                          />
-                        </td>
-
-                        <td className="px-4 py-3 align-top">
-                          <OvertimeOverallStatusText
-                            status={overtime.overallStatus}
-                          />
+                          <span
+                            className={`font-semibold ${
+                              overtime.overallStatus === 'Disetujui'
+                                ? 'text-green-700'
+                                : overtime.overallStatus === 'Ditolak Atasan'
+                                  ? 'text-red-600'
+                                  : 'text-amber-600'
+                            }`}
+                          >
+                            {overtime.overallStatus === 'Ditolak Atasan'
+                              ? 'Ditolak'
+                              : overtime.overallStatus === 'Menunggu Atasan'
+                                ? 'Menunggu'
+                                : overtime.overallStatus}
+                          </span>
                         </td>
 
                         <td className="px-5 py-3 align-top text-right whitespace-nowrap">
@@ -1572,7 +1546,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                             >
                               <Eye className="h-3.5 w-3.5" />
                               <span>
-                                {actionNeeded ? 'Tinjau & Bukti' : 'Detail'}
+                                {actionNeeded ? 'Tinjau' : 'Detail'}
                               </span>
                             </button>
                           </div>
@@ -1585,6 +1559,47 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
             </div>
           </>
         )}
+
+        {mode === 'supervisor' &&
+          viewMode === 'list' &&
+          onBulkOvertimeDecision &&
+          !isLoading &&
+          selectableOvertimes.length > 0 && (
+            <div className="flex flex-col gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <p className="text-xs text-slate-600">
+                <span className="font-semibold text-[#033367]">
+                  {selectedOvertimes.length} dipilih
+                </span>{' '}
+                dari {selectableOvertimes.length} yang menunggu
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openBulkAction('REJECTED')}
+                  disabled={
+                    selectedOvertimes.length === 0 ||
+                    isBulkProcessing ||
+                    isRefreshing
+                  }
+                  className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                >
+                  Tolak pilihan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openBulkAction('APPROVED')}
+                  disabled={
+                    selectedOvertimes.length === 0 ||
+                    isBulkProcessing ||
+                    isRefreshing
+                  }
+                  className="rounded-md bg-[#16A34A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-50"
+                >
+                  Setujui pilihan
+                </button>
+              </div>
+            </div>
+          )}
 
         {!isLoading && viewMode === 'list' && filteredOvertimes.length > 0 && (
           <PaginationBar
@@ -1605,16 +1620,14 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
               ? 'Konfirmasi Persetujuan Overtime'
               : 'Konfirmasi Penolakan Overtime'
           }
-          description={`Anda akan ${
-            bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
-          } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
+          description={`Anda akan ${bulkAction === 'APPROVED' ? 'menyetujui' : 'menolak'
+            } ${selectedOvertimes.length} pengajuan pada tahap persetujuan Atasan. Tindakan ini akan diproses satu per satu dan tidak dapat dibatalkan.`}
           details={[
             { label: 'Jumlah pengajuan', value: String(selectedOvertimes.length) },
             { label: 'Tahap', value: 'Persetujuan Atasan' },
           ]}
-          confirmLabel={`${
-            bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
-          } ${selectedOvertimes.length} pengajuan`}
+          confirmLabel={`${bulkAction === 'APPROVED' ? 'Setujui' : 'Tolak'
+            } ${selectedOvertimes.length} pengajuan`}
           variant={bulkAction === 'APPROVED' ? 'success' : 'danger'}
           isLoading={isBulkProcessing}
           onConfirm={handleConfirmBulkAction}

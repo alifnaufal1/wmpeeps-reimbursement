@@ -1066,10 +1066,14 @@ function MainApp() {
               </button>
             )}
             <div className="hidden md:flex items-center gap-2.5 min-w-0">
-              <span className="font-semibold text-[#033367] whitespace-nowrap">
-                {roleDisplayLabel}
-              </span>
-              <span className="text-slate-300">/</span>
+              {activeTab !== 'admin_queue' && (
+                <>
+                  <span className="font-semibold text-[#033367] whitespace-nowrap">
+                    {roleDisplayLabel}
+                  </span>
+                  <span className="text-slate-300">/</span>
+                </>
+              )}
               <h1 className="truncate font-display text-base font-bold text-[#0a172e]">
                 {currentBreadcrumb}
               </h1>
