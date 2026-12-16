@@ -91,7 +91,7 @@ export const OvertimeOverallStatusText: React.FC<{
       </span>
     );
   }
-  if (status === 'Ditolak Atasan' || status === 'Ditolak HR') {
+  if (status === 'Ditolak Atasan') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#DC2626] whitespace-nowrap">
         <XCircle className="h-3.5 w-3.5 shrink-0" />
@@ -104,14 +104,6 @@ export const OvertimeOverallStatusText: React.FC<{
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#033367] whitespace-nowrap">
         <Clock className="h-3.5 w-3.5 shrink-0 text-[#ef8423]" />
         <span>Menunggu Atasan</span>
-      </span>
-    );
-  }
-  if (status === 'Menunggu HR') {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#033367] whitespace-nowrap">
-        <Clock className="h-3.5 w-3.5 shrink-0 text-[#ef8423]" />
-        <span>Tahap HR</span>
       </span>
     );
   }

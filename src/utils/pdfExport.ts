@@ -110,10 +110,8 @@ function overtimeStatusColor(
     case 'Disetujui':
       return [22, 163, 74];
     case 'Ditolak Atasan':
-    case 'Ditolak HR':
       return [220, 38, 38];
     case 'Menunggu Atasan':
-    case 'Menunggu HR':
       return [3, 51, 103];
     default:
       return [217, 119, 6];

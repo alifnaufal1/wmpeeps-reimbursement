@@ -166,7 +166,6 @@ export async function loadWorkspaceBundle(
     })),
     overtimes: res.bundle.overtimes || [],
     isSupervisor: Boolean(res.bundle.isSupervisor),
-    isHrOvertime: Boolean(res.bundle.isHrOvertime),
   };
 }
 
@@ -338,7 +337,7 @@ export async function submitOvertimeDecision(
   scriptUrl: string,
   idToken: string,
   overtimeId: string,
-  actorType: 'supervisor' | 'hr',
+  actorType: 'supervisor',
   decision: 'APPROVED' | 'REJECTED',
   note: string,
   approvedHours?: number
@@ -356,6 +355,27 @@ export async function submitOvertimeDecision(
       ? { approvedHours }
       : {}),
   });
+}
+
+export async function adjustApprovedOvertime(
+  scriptUrl: string,
+  idToken: string,
+  overtimeId: string,
+  approvedHours: number,
+  note: string
+): Promise<boolean> {
+  const result = await callAppsScript<{
+    ok: boolean;
+    error?: string;
+    notificationSent?: boolean;
+  }>(scriptUrl, {
+    action: 'adjustApprovedOvertime',
+    idToken,
+    overtimeId,
+    approvedHours,
+    note: note.trim(),
+  });
+  return result.notificationSent !== false;
 }
 
 export async function fetchOvertimeEvidencePreview(

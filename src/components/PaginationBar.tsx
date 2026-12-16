@@ -8,6 +8,7 @@ interface PaginationBarProps {
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   pageSizeOptions?: number[];
+  showPageSizeSelector?: boolean;
 }
 
 export const PaginationBar: React.FC<PaginationBarProps> = ({
@@ -17,6 +18,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [10, 25, 50, 100],
+  showPageSizeSelector = true,
 }) => {
   if (totalItems === 0) return null;
 
@@ -56,21 +58,27 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
           data
         </span>
 
-        <label className="inline-flex items-center gap-1.5 text-slate-500">
-          <span>Baris:</span>
-          <select
-            value={pageSize}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            aria-label="Jumlah baris per halaman"
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-[#0a172e] focus:border-[#ef8423] focus:outline-none tabular-nums"
-          >
-            {pageSizeOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-        </label>
+        {showPageSizeSelector ? (
+          <label className="inline-flex items-center gap-1.5 text-slate-500">
+            <span>Baris:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              aria-label="Jumlah baris per halaman"
+              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-[#0a172e] focus:border-[#ef8423] focus:outline-none tabular-nums"
+            >
+              {pageSizeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="whitespace-nowrap text-slate-500">
+            · {pageSize} baris
+          </span>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-center sm:justify-end gap-1">
