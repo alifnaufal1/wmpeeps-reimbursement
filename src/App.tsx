@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { User } from 'firebase/auth';
 import {
   CalendarClock,
   ClipboardList,
@@ -7,12 +6,12 @@ import {
   FilePlus2,
   History,
   IdCard,
+  Loader2,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
   Settings,
-  Unplug,
   UserCheck,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -33,28 +32,30 @@ import type {
 import { SegmentedTabOption, SegmentedTabs } from './components/SegmentedTabs';
 import { SetupView } from './components/SetupView';
 import {
-  getVerifiedIdToken,
+  formatFriendlyAppError,
+  getSupabaseConfigError,
+  getVerifiedAccessToken,
   googleSignIn,
   initAuth,
+  isSupabaseConfigured,
   logout,
-} from './services/firebaseAuth';
+  type SessionUser,
+} from './services/supabaseAuth';
 import {
-  clearStoredScriptUrl,
-  adjustApprovedOvertime,
-  getStoredScriptUrl,
-  loadWorkspaceBundle,
-  pingAppsScript,
-  saveConfigValues,
-  saveEmployeeBankProfile,
-  saveWhitelistUsers,
-  setStoredScriptUrl,
-  submitAdminDecision,
-  submitNewClaim,
-  submitNewOvertime,
-  submitOvertimeEdit,
-  submitOvertimeDecision,
-  submitRevisionClaim,
-} from './services/googleWorkspace';
+  adjustApprovedOvertimeInSupabase,
+  bulkDecideOvertimesInSupabase,
+  decideClaimInSupabase,
+  decideOvertimeInSupabase,
+  editOvertimeInSupabase,
+  LoadedSupabaseWorkspace,
+  loadSupabaseWorkspaceBundle,
+  reviseClaimInSupabase,
+  saveConfigToSupabase,
+  saveEmployeeBankProfileToSupabase,
+  saveUsersToSupabase,
+  submitClaimToSupabase,
+  submitOvertimeToSupabase,
+} from './services/supabaseDb';
 import {
   AppConfig,
   ClaimFormPayload,
@@ -62,7 +63,6 @@ import {
   OvertimeRecord,
   ReimbursementClaim,
   WhitelistUser,
-  WorkspaceBundle,
 } from './types/reimbursement';
 
 type ActiveTab =
@@ -86,15 +86,12 @@ export default function App() {
 }
 
 function MainApp() {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [scriptUrl, setScriptUrl] = useState<string>(() =>
-    getStoredScriptUrl()
-  );
-  const [bundle, setBundle] = useState<WorkspaceBundle | null>(null);
+  const [bundle, setBundle] = useState<LoadedSupabaseWorkspace | null>(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
@@ -136,103 +133,80 @@ function MainApp() {
     }, 4000);
   }, []);
 
-  const refreshWorkspace = useCallback(
-    async (targetUrl: string, currentUser: User) => {
-      if (!targetUrl || !currentUser.email) return;
+  const refreshWorkspace = useCallback(async (currentUser: SessionUser) => {
+    if (!currentUser.email) return;
 
-      setIsLoadingData(true);
-      setDataError(null);
-      try {
-        let loaded: WorkspaceBundle;
-        try {
-          const idToken = await getVerifiedIdToken();
-          loaded = await loadWorkspaceBundle(targetUrl, idToken);
-        } catch (firstErr) {
-          const msg = firstErr instanceof Error ? firstErr.message : '';
-          if (
-            msg.includes('INVALID_ID_TOKEN') ||
-            msg.includes('TOKEN_EXPIRED')
-          ) {
-            const freshToken = await getVerifiedIdToken(true);
-            loaded = await loadWorkspaceBundle(targetUrl, freshToken);
-          } else {
-            throw firstErr;
-          }
-        }
-        setBundle(loaded);
+    setIsLoadingData(true);
+    setDataError(null);
+    try {
+      const accessToken = await getVerifiedAccessToken();
+      const loaded = await loadSupabaseWorkspaceBundle(currentUser, accessToken);
+      setBundle(loaded);
 
-        const isFinanceOnly = loaded.resolvedRole === 'admin_1';
-        const canReimburseAdmin =
+      const isFinanceOnly = loaded.resolvedRole === 'admin_1';
+      const canReimburseAdmin =
+        loaded.resolvedRole === 'super_admin' ||
+        loaded.resolvedRole === 'admin_1' ||
+        loaded.resolvedRole === 'admin_2' ||
+        loaded.resolvedRole === 'setup_owner';
+      const canPersonal =
+        loaded.resolvedRole === 'karyawan' ||
+        ((loaded.resolvedRole === 'super_admin' ||
+          loaded.resolvedRole === 'setup_owner') &&
+          Boolean(loaded.currentUserProfile));
+      const canSettings = canReimburseAdmin;
+      const canSupOvt =
+        !isFinanceOnly &&
+        (loaded.resolvedRole === 'admin_2' || loaded.isSupervisor);
+      const canHrOvt =
+        !isFinanceOnly &&
+        (loaded.resolvedRole === 'hr' ||
+          loaded.resolvedRole === 'super_admin' ||
+          loaded.resolvedRole === 'setup_owner');
+
+      setActiveTab((prev) => {
+        const isValid =
+          (prev === 'employee_history' && canPersonal) ||
+          (prev === 'employee_overtime' && canPersonal) ||
+          (prev === 'employee_profile' &&
+            loaded.resolvedRole === 'karyawan' &&
+            Boolean(loaded.currentUserProfile)) ||
+          (prev === 'supervisor_overtime' && canSupOvt) ||
+          (prev === 'admin_queue' && canReimburseAdmin) ||
+          (prev === 'overtime_overview' && canHrOvt) ||
+          (prev === 'admin_settings' && canSettings);
+        if (isValid) return prev;
+
+        if (
           loaded.resolvedRole === 'super_admin' ||
           loaded.resolvedRole === 'admin_1' ||
-          loaded.resolvedRole === 'admin_2' ||
-          loaded.resolvedRole === 'setup_owner';
-        const canPersonal =
-          loaded.resolvedRole === 'karyawan' ||
-          ((loaded.resolvedRole === 'super_admin' ||
-            loaded.resolvedRole === 'setup_owner') &&
-            Boolean(loaded.currentUserProfile));
-        const canSettings = canReimburseAdmin;
-        const canSupOvt =
-          !isFinanceOnly &&
-          (loaded.resolvedRole === 'admin_2' || loaded.isSupervisor);
-        const canHrOvt =
-          !isFinanceOnly &&
-          (loaded.resolvedRole === 'hr' ||
-            loaded.resolvedRole === 'super_admin' ||
-            loaded.resolvedRole === 'setup_owner');
-
-        setActiveTab((prev) => {
-          const isValid =
-            (prev === 'employee_history' && canPersonal) ||
-            (prev === 'employee_overtime' && canPersonal) ||
-            (prev === 'employee_profile' &&
-              loaded.resolvedRole === 'karyawan' &&
-              Boolean(loaded.currentUserProfile)) ||
-            (prev === 'supervisor_overtime' && canSupOvt) ||
-            (prev === 'admin_queue' && canReimburseAdmin) ||
-            (prev === 'overtime_overview' && canHrOvt) ||
-            (prev === 'admin_settings' && canSettings);
-          if (isValid) return prev;
-
-          if (
-            loaded.resolvedRole === 'super_admin' ||
-            loaded.resolvedRole === 'admin_1' ||
-            loaded.resolvedRole === 'admin_2'
-          ) {
-            return 'admin_queue';
-          }
-          if (loaded.resolvedRole === 'hr') {
-            return 'overtime_overview';
-          }
-          if (loaded.resolvedRole === 'setup_owner') {
-            return 'admin_settings';
-          }
-          return 'employee_history';
-        });
-      } catch (err) {
-        setDataError(
-          err instanceof Error
-            ? err.message
-            : 'Gagal memuat data dari backend Kode.gs.'
-        );
-      } finally {
-        setIsLoadingData(false);
-      }
-    },
-    []
-  );
+          loaded.resolvedRole === 'admin_2'
+        ) {
+          return 'admin_queue';
+        }
+        if (loaded.resolvedRole === 'hr') {
+          return 'overtime_overview';
+        }
+        if (loaded.resolvedRole === 'setup_owner') {
+          return 'admin_settings';
+        }
+        return 'employee_history';
+      });
+    } catch (err) {
+      setDataError(
+        formatFriendlyAppError(err, 'Gagal memuat data dari database Supabase.')
+      );
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribe = initAuth(
       (authedUser) => {
         setUser(authedUser);
         setNeedsAuth(false);
-        const url = getStoredScriptUrl();
-        if (url) {
-          setScriptUrl(url);
-          refreshWorkspace(url, authedUser);
-        }
+        void refreshWorkspace(authedUser);
       },
       () => {
         setNeedsAuth(true);
@@ -246,21 +220,13 @@ function MainApp() {
     setIsLoggingIn(true);
     setAuthError(null);
     try {
-      const authedUser = await googleSignIn();
-      setUser(authedUser);
-      setNeedsAuth(false);
-      const url = getStoredScriptUrl();
-      if (url) {
-        setScriptUrl(url);
-        await refreshWorkspace(url, authedUser);
-      }
+      await googleSignIn();
     } catch (err) {
       setAuthError(
         err instanceof Error
           ? err.message
-          : 'Gagal masuk dengan Google. Pastikan pop-up diizinkan.'
+          : 'Gagal masuk dengan Google melalui Supabase Auth.'
       );
-    } finally {
       setIsLoggingIn(false);
     }
   };
@@ -269,34 +235,8 @@ function MainApp() {
     await logout();
     setUser(null);
     setBundle(null);
+    setDataError(null);
     setNeedsAuth(true);
-  };
-
-  const handleConnectScriptUrl = async (newUrl: string) => {
-    if (!user) return;
-    setIsLoadingData(true);
-    setDataError(null);
-    try {
-      await pingAppsScript(newUrl);
-      setStoredScriptUrl(newUrl);
-      setScriptUrl(newUrl);
-      await refreshWorkspace(newUrl, user);
-      showToast('Berhasil terhubung ke backend Kode.gs.');
-    } catch (err) {
-      setDataError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal terhubung ke URL Web App Kode.gs.'
-      );
-      setIsLoadingData(false);
-    }
-  };
-
-  const handleDisconnectScriptUrl = () => {
-    clearStoredScriptUrl();
-    setScriptUrl('');
-    setBundle(null);
-    setDataError(null);
   };
 
   const handleSubmitClaim = async (
@@ -307,20 +247,25 @@ function MainApp() {
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
+      const accessToken = await getVerifiedAccessToken();
       if (claimToEdit) {
-        await submitRevisionClaim(scriptUrl, idToken, claimToEdit, payload);
+        await reviseClaimInSupabase(accessToken, bundle, claimToEdit, payload);
         showToast(`Perubahan klaim ${claimToEdit.id} berhasil disimpan.`);
       } else {
-        const claimId = await submitNewClaim(scriptUrl, idToken, payload);
-        showToast(`Pengajuan ${claimId} berhasil disimpan ke Spreadsheet.`);
+        const claimId = await submitClaimToSupabase(
+          accessToken,
+          user,
+          bundle,
+          payload
+        );
+        showToast(`Pengajuan ${claimId} berhasil disimpan ke database.`);
       }
       setFormOpen(false);
       setEditingClaim(null);
-      await refreshWorkspace(scriptUrl, user);
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error ? err.message : 'Gagal mengirim pengajuan.'
+        formatFriendlyAppError(err, 'Gagal mengirim pengajuan reimbursement.')
       );
     } finally {
       setIsMutating(false);
@@ -333,22 +278,29 @@ function MainApp() {
     decision: 'APPROVED' | 'REJECTED',
     note: string
   ) => {
-    if (!user) return;
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      await submitAdminDecision(scriptUrl, idToken, claim.id, decision, note);
+      const accessToken = await getVerifiedAccessToken();
+      await decideClaimInSupabase(
+        bundle.resolvedRole,
+        bundle,
+        claim,
+        decision,
+        note,
+        accessToken
+      );
       showToast(
         decision === 'APPROVED'
           ? `Klaim ${claim.id} berhasil disetujui.`
           : `Klaim ${claim.id} dikembalikan ke karyawan untuk revisi.`
       );
       setInspectingClaim(null);
-      await refreshWorkspace(scriptUrl, user);
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error ? err.message : 'Gagal menyimpan keputusan admin.'
+        formatFriendlyAppError(err, 'Gagal menyimpan keputusan admin.')
       );
     } finally {
       setIsMutating(false);
@@ -363,20 +315,32 @@ function MainApp() {
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
+      const accessToken = await getVerifiedAccessToken();
       if (overtimeToEdit) {
-        await submitOvertimeEdit(scriptUrl, idToken, overtimeToEdit, payload);
+        await editOvertimeInSupabase(
+          accessToken,
+          bundle,
+          overtimeToEdit,
+          payload
+        );
         showToast(`Perubahan overtime ${overtimeToEdit.id} berhasil disimpan.`);
       } else {
-        const overtimeId = await submitNewOvertime(scriptUrl, idToken, payload);
-        showToast(`Pengajuan overtime ${overtimeId} berhasil disimpan ke Spreadsheet.`);
+        const overtimeId = await submitOvertimeToSupabase(
+          accessToken,
+          user,
+          bundle,
+          payload
+        );
+        showToast(
+          `Pengajuan overtime ${overtimeId} berhasil disimpan ke database.`
+        );
       }
       setOvertimeFormOpen(false);
       setEditingOvertime(null);
-      await refreshWorkspace(scriptUrl, user);
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error ? err.message : 'Gagal mengirim pengajuan overtime.'
+        formatFriendlyAppError(err, 'Gagal mengirim pengajuan overtime.')
       );
     } finally {
       setIsMutating(false);
@@ -391,18 +355,12 @@ function MainApp() {
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      await saveEmployeeBankProfile(
-        scriptUrl,
-        idToken,
-        bankName,
-        bankAccountNumber
-      );
+      await saveEmployeeBankProfileToSupabase(bankName, bankAccountNumber);
       showToast('Profil rekening berhasil diperbarui.');
-      await refreshWorkspace(scriptUrl, user);
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error ? err.message : 'Gagal menyimpan profil rekening.'
+        formatFriendlyAppError(err, 'Gagal menyimpan profil rekening.')
       );
     } finally {
       setIsMutating(false);
@@ -411,24 +369,23 @@ function MainApp() {
 
   const handleOvertimeDecision = async (
     overtime: OvertimeRecord,
-    actorType: 'supervisor',
+    _actorType: 'supervisor',
     decision: 'APPROVED' | 'REJECTED',
     note: string,
     approvedHours?: number
   ) => {
-    if (!user) return;
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      await submitOvertimeDecision(
-        scriptUrl,
-        idToken,
-        overtime.id,
-        actorType,
+      const accessToken = await getVerifiedAccessToken();
+      await decideOvertimeInSupabase(
+        bundle,
+        overtime,
         decision,
         note,
-        approvedHours
+        approvedHours,
+        accessToken
       );
       showToast(
         decision === 'APPROVED'
@@ -436,12 +393,10 @@ function MainApp() {
           : `Overtime ${overtime.id} telah ditolak.`
       );
       setInspectingOvertime(null);
-      await refreshWorkspace(scriptUrl, user);
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal menyimpan keputusan overtime.'
+        formatFriendlyAppError(err, 'Gagal menyimpan keputusan overtime.')
       );
     } finally {
       setIsMutating(false);
@@ -453,30 +408,32 @@ function MainApp() {
     approvedHours: number,
     note: string
   ) => {
-    if (!user) return;
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      const notificationSent = await adjustApprovedOvertime(
-        scriptUrl,
-        idToken,
-        overtime.id,
+      const accessToken = await getVerifiedAccessToken();
+      const notificationSent = await adjustApprovedOvertimeInSupabase(
+        user.email || '',
+        bundle,
+        overtime,
         approvedHours,
-        note
+        note,
+        accessToken
       );
       showToast(
         notificationSent
           ? `Jam overtime ${overtime.id} diperbarui dan karyawan sudah diberi tahu.`
-          : `Jam overtime ${overtime.id} diperbarui, tetapi email pemberitahuan gagal dikirim.`
+          : `Jam overtime ${overtime.id} diperbarui, tetapi email pemberitahuan tidak terkirim.`
       );
       setInspectingOvertime(null);
-      await refreshWorkspace(scriptUrl, user);
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal memperbarui jam overtime yang disetujui.'
+        formatFriendlyAppError(
+          err,
+          'Gagal memperbarui jam overtime yang disetujui.'
+        )
       );
     } finally {
       setIsMutating(false);
@@ -486,45 +443,46 @@ function MainApp() {
   const handleAdjustApprovedOvertimes = async (
     adjustments: OvertimeRecapAdjustment[]
   ): Promise<OvertimeRecapAdjustmentResult> => {
-    if (!user) throw new Error('Sesi pengguna tidak tersedia.');
+    if (!user || !bundle) throw new Error('Sesi pengguna tidak tersedia.');
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
+      const accessToken = await getVerifiedAccessToken();
       const failures: OvertimeRecapAdjustmentResult['failures'] = [];
       let succeeded = 0;
       let notificationFailures = 0;
 
       for (const adjustment of adjustments) {
         try {
-          const notificationSent = await adjustApprovedOvertime(
-            scriptUrl,
-            idToken,
-            adjustment.overtime.id,
+          const notificationSent = await adjustApprovedOvertimeInSupabase(
+            user.email || '',
+            bundle,
+            adjustment.overtime,
             adjustment.approvedHours,
-            adjustment.note
+            adjustment.note,
+            accessToken
           );
           succeeded += 1;
           if (!notificationSent) notificationFailures += 1;
         } catch (error) {
           failures.push({
             overtimeId: adjustment.overtime.id,
-            message:
-              error instanceof Error
-                ? error.message
-                : 'Gagal menyimpan koreksi durasi overtime.',
+            message: formatFriendlyAppError(
+              error,
+              'Gagal menyimpan koreksi durasi overtime.'
+            ),
           });
         }
       }
 
       if (succeeded > 0) {
-        await refreshWorkspace(scriptUrl, user);
+        await refreshWorkspace(user);
       }
       showToast(
         failures.length > 0
           ? `${succeeded} koreksi tersimpan, ${failures.length} gagal. Periksa dan ulangi pengajuan yang gagal.`
           : notificationFailures > 0
-            ? `${succeeded} koreksi tersimpan; email pemberitahuan gagal untuk ${notificationFailures} pengajuan.`
+            ? `${succeeded} koreksi tersimpan; email pemberitahuan tidak terkirim untuk ${notificationFailures} pengajuan.`
             : `${succeeded} koreksi total jam tersimpan dan karyawan sudah diberi tahu.`
       );
       return { succeeded, failures, notificationFailures };
@@ -538,59 +496,41 @@ function MainApp() {
     decision: 'APPROVED' | 'REJECTED',
     note: string
   ) => {
-    if (!user) throw new Error('Sesi pengguna tidak tersedia.');
+    if (!user || !bundle) throw new Error('Sesi pengguna tidak tersedia.');
 
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      const failures: Array<{ overtimeId: string; message: string }> = [];
-      let succeeded = 0;
+      const accessToken = await getVerifiedAccessToken();
+      const result = await bulkDecideOvertimesInSupabase(
+        bundle,
+        overtimes,
+        decision,
+        note,
+        accessToken
+      );
 
-      for (const overtime of overtimes) {
-        try {
-          await submitOvertimeDecision(
-            scriptUrl,
-            idToken,
-            overtime.id,
-            'supervisor',
-            decision,
-            note
-          );
-          succeeded += 1;
-        } catch (error) {
-          failures.push({
-            overtimeId: overtime.id,
-            message:
-              error instanceof Error
-                ? error.message
-                : 'Gagal menyimpan keputusan overtime.',
-          });
-        }
+      if (result.succeeded > 0) {
+        await refreshWorkspace(user);
       }
 
-      if (succeeded > 0) {
-        await refreshWorkspace(scriptUrl, user);
-      }
-
-      return { succeeded, failures };
+      return result;
     } finally {
       setIsMutating(false);
     }
   };
 
   const handleSaveConfig = async (nextConfig: AppConfig) => {
-    if (!user) return;
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      await saveConfigValues(scriptUrl, idToken, nextConfig);
-      showToast('Konfigurasi Admin & Drive berhasil disimpan ke Spreadsheet.');
-      await refreshWorkspace(scriptUrl, user);
+      await saveConfigToSupabase(nextConfig, bundle.resolvedRole);
+      showToast('Konfigurasi Admin & Drive berhasil disimpan ke database.');
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi.'
+        formatFriendlyAppError(err, 'Gagal menyimpan konfigurasi.')
       );
     } finally {
       setIsMutating(false);
@@ -602,13 +542,12 @@ function MainApp() {
     setIsMutating(true);
     setDataError(null);
     try {
-      const idToken = await getVerifiedIdToken();
-      await saveWhitelistUsers(scriptUrl, idToken, nextUsers);
-      showToast('Daftar email karyawan berhasil diperbarui di Spreadsheet.');
-      await refreshWorkspace(scriptUrl, user);
+      await saveUsersToSupabase(nextUsers);
+      showToast('Daftar email karyawan berhasil diperbarui di database.');
+      await refreshWorkspace(user);
     } catch (err) {
       setDataError(
-        err instanceof Error ? err.message : 'Gagal menyimpan daftar pengguna.'
+        formatFriendlyAppError(err, 'Gagal menyimpan daftar pengguna.')
       );
     } finally {
       setIsMutating(false);
@@ -669,6 +608,20 @@ function MainApp() {
     [supervisorOvertimes]
   );
 
+  if (!isSupabaseConfigured) {
+    return (
+      <SetupView
+        mode="missing_env"
+        userEmail=""
+        userName=""
+        isLoading={false}
+        errorMessage={getSupabaseConfigError()}
+        onRetryLoad={() => window.location.reload()}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   if (needsAuth || !user) {
     return (
       <LoginView
@@ -679,20 +632,50 @@ function MainApp() {
     );
   }
 
-  if (!scriptUrl || (!bundle && !isLoadingData && dataError)) {
+  if (!bundle && isLoadingData) {
     return (
-      <SetupView
-        mode="needs_script_url"
-        userEmail={user.email || ''}
-        userName={user.displayName || user.email || ''}
-        currentScriptUrl={scriptUrl}
-        isLoading={isLoadingData}
-        errorMessage={dataError}
-        onConnectScriptUrl={handleConnectScriptUrl}
-        onRetryLoad={() => refreshWorkspace(scriptUrl, user)}
-        onDisconnectScriptUrl={handleDisconnectScriptUrl}
-        onLogout={handleLogout}
-      />
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <Loader2 className="h-7 w-7 animate-spin text-[#033367]" />
+        <p className="text-sm font-semibold text-[#0a172e]">
+          Memuat data dari database...
+        </p>
+        <p className="text-xs text-slate-500">
+          Menyiapkan sesi untuk {user.email}
+        </p>
+      </div>
+    );
+  }
+
+  if (!bundle && dataError) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <h1 className="font-display text-lg font-bold text-[#0a172e]">
+            Gagal Memuat Database
+          </h1>
+          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-[#DC2626]">
+            {dataError}
+          </div>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-[#272422] hover:bg-slate-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Keluar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => refreshWorkspace(user)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Coba Lagi</span>
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -702,12 +685,9 @@ function MainApp() {
         mode="unregistered"
         userEmail={user.email || ''}
         userName={user.displayName || user.email || ''}
-        currentScriptUrl={scriptUrl}
         isLoading={isLoadingData}
         errorMessage={dataError}
-        onConnectScriptUrl={handleConnectScriptUrl}
-        onRetryLoad={() => refreshWorkspace(scriptUrl, user)}
-        onDisconnectScriptUrl={handleDisconnectScriptUrl}
+        onRetryLoad={() => refreshWorkspace(user)}
         onLogout={handleLogout}
       />
     );
@@ -767,9 +747,9 @@ function MainApp() {
             ? 'Riwayat Overtime Saya'
             : activeTab === 'employee_profile'
               ? 'Profil Karyawan'
-            : activeTab === 'admin_settings'
-              ? 'Pengaturan & Whitelist'
-              : 'Riwayat Reimbursement Saya';
+              : activeTab === 'admin_settings'
+                ? 'Pengaturan & Whitelist'
+                : 'Riwayat Reimbursement Saya';
 
   const showMobileBottomCta =
     canViewPersonalTabs &&
@@ -788,11 +768,11 @@ function MainApp() {
         },
         ...(canEditEmployeeProfile
           ? [
-              {
-                value: 'employee_profile' as ActiveTab,
-                label: 'Profil',
-              },
-            ]
+            {
+              value: 'employee_profile' as ActiveTab,
+              label: 'Profil',
+            },
+          ]
           : []),
       ]
       : []),
@@ -836,15 +816,13 @@ function MainApp() {
       {/* Left Sidebar (#0a172e Midnight Navy): slide-over drawer on mobile, collapsible sidebar on desktop */}
       {(isSidebarOpen || isMobileMenuOpen) && (
         <aside
-          className={`${
-            isMobileMenuOpen
+          className={`${isMobileMenuOpen
               ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
               : 'hidden'
-          } ${
-            isSidebarOpen
+            } ${isSidebarOpen
               ? 'md:sticky md:top-0 md:h-screen md:flex md:w-[320px] md:overflow-hidden md:shadow-none'
               : 'md:hidden'
-          } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
+            } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
         >
           <div>
             <div className="border-b border-white/10 px-5 py-4 flex items-center justify-between gap-3">
@@ -879,8 +857,8 @@ function MainApp() {
                     type="button"
                     onClick={() => handleSelectTab('employee_history')}
                     className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_history'
-                        ? 'bg-[#033367] text-white'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`}
                   >
                     <History className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -890,8 +868,8 @@ function MainApp() {
                     type="button"
                     onClick={() => handleSelectTab('employee_overtime')}
                     className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_overtime'
-                        ? 'bg-[#033367] text-white'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`}
                   >
                     <Clock className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -902,8 +880,8 @@ function MainApp() {
                       type="button"
                       onClick={() => handleSelectTab('employee_profile')}
                       className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_profile'
-                          ? 'bg-[#033367] text-white'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#033367] text-white'
+                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
                         }`}
                     >
                       <IdCard className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -918,8 +896,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('supervisor_overtime')}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'supervisor_overtime'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -939,8 +917,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('admin_queue')}
                   className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'admin_queue'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <ClipboardList className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -953,8 +931,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('overtime_overview')}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'overtime_overview'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -969,8 +947,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('admin_settings')}
                   className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'admin_settings'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <Settings className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -1007,19 +985,6 @@ function MainApp() {
             </div>
 
             <div className="flex items-center gap-2 pt-1">
-              {role === 'super_admin' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    handleDisconnectScriptUrl();
-                  }}
-                  title="Ganti URL Web App Kode.gs"
-                  className="inline-flex items-center justify-center rounded-md border border-white/15 px-2.5 py-2 text-xs text-slate-300 hover:bg-white/10 hover:text-white"
-                >
-                  <Unplug className="h-3.5 w-3.5" />
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleLogout}
@@ -1083,7 +1048,7 @@ function MainApp() {
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
-              onClick={() => refreshWorkspace(scriptUrl, user)}
+              onClick={() => refreshWorkspace(user)}
               disabled={isLoadingData}
               aria-label="Sinkronkan data"
               title="Sinkronkan data"
@@ -1208,7 +1173,6 @@ function MainApp() {
               overtimes={myPersonalOvertimes}
               users={bundle?.users || []}
               currentUserEmail={user.email || ''}
-              scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               soleOvertimeApproverName={admin2Name}
               overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
@@ -1239,7 +1203,6 @@ function MainApp() {
               overtimes={supervisorOvertimes}
               users={bundle?.users || []}
               currentUserEmail={user.email || ''}
-              scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               isSoleOvertimeApprover={isSoleOvertimeApprover}
               soleOvertimeApproverName={admin2Name}
@@ -1257,7 +1220,6 @@ function MainApp() {
               overtimes={bundle?.overtimes || []}
               users={bundle?.users || []}
               currentUserEmail={user.email || ''}
-              scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
               overtimePayPercent={bundle?.config.overtimePayPercent}
@@ -1270,7 +1232,7 @@ function MainApp() {
               config={bundle.config}
               users={bundle.users}
               currentRole={role}
-              scriptUrl={scriptUrl}
+              driveConfigured={bundle.driveConfigured}
               isSaving={isMutating}
               onSaveConfig={handleSaveConfig}
               onSaveUsers={handleSaveUsers}
@@ -1279,7 +1241,6 @@ function MainApp() {
             <AdminDashboard
               claims={bundle?.claims || []}
               users={bundle?.users || []}
-              scriptUrl={scriptUrl}
               role={role}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
@@ -1291,7 +1252,6 @@ function MainApp() {
               overtimes={bundle?.overtimes || []}
               users={bundle?.users || []}
               currentUserEmail={user.email || ''}
-              scriptUrl={scriptUrl}
               hrName={hrOvertimeName}
               overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
               overtimePayPercent={bundle?.config.overtimePayPercent}
@@ -1374,7 +1334,6 @@ function MainApp() {
             ) || null
             : null
         }
-        scriptUrl={scriptUrl}
         role={role}
         admin1Name={admin1Name}
         admin2Name={admin2Name}
@@ -1406,7 +1365,6 @@ function MainApp() {
               : admin2Name
           }
           currentUserEmail={user.email || ''}
-          scriptUrl={scriptUrl}
           role={role}
           hrName={hrOvertimeName}
           overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}

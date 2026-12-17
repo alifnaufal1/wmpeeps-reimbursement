@@ -7,8 +7,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { getVerifiedIdToken } from '../services/firebaseAuth';
-import { fetchOvertimeEvidencePreview } from '../services/googleWorkspace';
+import { fetchOvertimeEvidencePreview } from '../services/driveApi';
+import { getVerifiedAccessToken } from '../services/supabaseAuth';
 import {
   OvertimeRecord,
   ResolvedSessionRole,
@@ -34,7 +34,6 @@ interface OvertimeDetailModalProps {
   employeeProfile?: WhitelistUser | null;
   supervisorName?: string;
   currentUserEmail: string;
-  scriptUrl: string;
   role: ResolvedSessionRole;
   hrName: string;
   overtimeUmpJakarta?: number;
@@ -60,7 +59,6 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
   employeeProfile,
   supervisorName,
   currentUserEmail,
-  scriptUrl,
   role,
   hrName,
   overtimeUmpJakarta,
@@ -118,7 +116,6 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
 
     if (
       !overtime?.id ||
-      !scriptUrl ||
       (!overtime.evidenceFileId && !overtime.evidenceUrl)
     ) {
       setPreviewUrl(null);
@@ -131,7 +128,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     const loadPreview = async () => {
       const isImage = overtime.evidenceMime.startsWith('image/');
       const isPdf = overtime.evidenceMime === 'application/pdf';
-      if (!isImage && !isPdf) {
+      if ((!isImage && !isPdf) || !overtime.evidenceFileId) {
         setPreviewUrl(null);
         return;
       }
@@ -139,12 +136,8 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
       setPreviewLoading(true);
       setPreviewError(null);
       try {
-        const idToken = await getVerifiedIdToken();
-        const res = await fetchOvertimeEvidencePreview(
-          scriptUrl,
-          idToken,
-          overtime.id
-        );
+        const accessToken = await getVerifiedAccessToken();
+        const res = await fetchOvertimeEvidencePreview(accessToken, overtime);
         if (!revoked) {
           if (!res.externalOnly && res.objectUrl) {
             objectUrl = res.objectUrl;
@@ -172,7 +165,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
       revoked = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [overtime, scriptUrl]);
+  }, [overtime]);
 
   if (!overtime) return null;
 
@@ -288,10 +281,10 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
     onChange: React.Dispatch<React.SetStateAction<string>>;
     max: number;
   }> = [
-    { label: 'Jam', value: approvedHoursPart, onChange: setApprovedHoursPart, max: 24 },
-    { label: 'Menit', value: approvedMinutesPart, onChange: setApprovedMinutesPart, max: 59 },
-    { label: 'Detik', value: approvedSecondsPart, onChange: setApprovedSecondsPart, max: 59 },
-  ];
+      { label: 'Jam', value: approvedHoursPart, onChange: setApprovedHoursPart, max: 24 },
+      { label: 'Menit', value: approvedMinutesPart, onChange: setApprovedMinutesPart, max: 59 },
+      { label: 'Detik', value: approvedSecondsPart, onChange: setApprovedSecondsPart, max: 59 },
+    ];
 
   const handleResetToRequested = () => {
     const { hours, minutes, seconds } = splitSecondsToHms(requestedSeconds);
@@ -394,7 +387,6 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
         supervisorName,
         hrName,
         overtimeUmpJakarta,
-        scriptUrl,
       });
     } catch (error) {
       setPdfDownloadError(
@@ -583,7 +575,7 @@ export const OvertimeDetailModal: React.FC<OvertimeDetailModalProps> = ({
                   {overtime.supervisorNote && (
                     <p className="text-xs text-slate-600">
                       {overtime.statusSupervisor === 'APPROVED' &&
-                      hasInitialReduction
+                        hasInitialReduction
                         ? 'Alasan pengurangan jam: '
                         : 'Catatan atasan: '}
                       {overtime.supervisorNote}

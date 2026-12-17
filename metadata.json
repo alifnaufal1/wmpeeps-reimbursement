@@ -1,6 +1,8 @@
 {
   "name": "People Space",
-  "description": "Aplikasi pengajuan dan persetujuan reimbursement & overtime karyawan People Space dengan alur persetujuan berbasis Google Sheets, Google Drive, Apps Script, dan Google OAuth.",
+  "description": "Aplikasi pengajuan dan persetujuan reimbursement & overtime karyawan People Space dengan Supabase Auth, Supabase PostgreSQL, dan Google Drive API backend.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
