@@ -20,7 +20,6 @@ import { OverallStatusText } from './StatusText';
 interface AdminDashboardProps {
   claims: ReimbursementClaim[];
   users?: WhitelistUser[];
-  scriptUrl: string;
   role: ResolvedSessionRole;
   isLoading: boolean;
   isRefreshing?: boolean;
@@ -38,7 +37,6 @@ type AdminFilter =
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   claims,
   users = [],
-  scriptUrl,
   role,
   isLoading,
   isRefreshing = false,
@@ -113,7 +111,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await downloadClaimPdf({
         claim,
         employeeProfile: profile || null,
-        scriptUrl,
       });
     } catch (error) {
       setPdfDownloadError(
@@ -222,17 +219,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const filterButtons: Array<SegmentedTabOption<AdminFilter>> =
     role === 'admin_1'
       ? [
-          {
-            value: 'Menunggu Tim Finance',
-            label: `Menunggu Finance · ${metrics.waitingFinanceCount}`,
-            title: 'Klaim eligible yang disetujui HRGA dan menunggu keputusan Finance',
-          },
-          { value: 'Disetujui', label: `Disetujui · ${metrics.approvedCount}` },
-          { value: 'Ditolak', label: `Ditolak · ${metrics.rejectedCount}` },
-          { value: 'ALL', label: `Semua Klaim · ${metrics.totalCount}` },
-        ]
+        {
+          value: 'Menunggu Tim Finance',
+          label: `Menunggu Finance · ${metrics.waitingFinanceCount}`,
+          title: 'Klaim eligible yang disetujui HRGA dan menunggu keputusan Finance',
+        },
+        { value: 'Disetujui', label: `Disetujui · ${metrics.approvedCount}` },
+        { value: 'Ditolak', label: `Ditolak · ${metrics.rejectedCount}` },
+        { value: 'ALL', label: `Semua Klaim · ${metrics.totalCount}` },
+      ]
       : role === 'admin_2'
-      ? [
+        ? [
           {
             value: 'NEEDS_MY_ACTION',
             label: `Menunggu HRGA · ${metrics.waitingHrgaCount}`,
@@ -247,7 +244,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           { value: 'Ditolak', label: `Ditolak · ${metrics.rejectedCount}` },
           { value: 'ALL', label: `Semua Klaim · ${metrics.totalCount}` },
         ]
-      : [
+        : [
           {
             value: 'Menunggu Admin HRGA',
             label: `Menunggu HRGA · ${metrics.waitingHrgaCount}`,
@@ -284,11 +281,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Admin KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div
-          className={`rounded-lg border px-4 sm:px-5 py-3.5 sm:py-4 ${
-            metrics.myQueueCount > 0
+          className={`rounded-lg border px-4 sm:px-5 py-3.5 sm:py-4 ${metrics.myQueueCount > 0
               ? 'border-[#ef8423]/45 bg-[#fde7c2]/55'
               : 'border-slate-200 bg-white'
-          }`}
+            }`}
         >
           <p className="text-[11px] font-medium text-slate-500">
             {role === 'admin_1'
@@ -359,11 +355,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   aria-pressed={filter === option.value}
                   title={option.title}
                   onClick={() => setFilter(option.value)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    filter === option.value
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${filter === option.value
                       ? 'bg-[#033367] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+                    }`}
                 >
                   {option.label}
                 </button>
@@ -468,12 +463,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 );
                 const hrMeta = profile
                   ? [
-                      profile.jobPosition,
-                      profile.organization,
-                      profile.branchName,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
+                    profile.jobPosition,
+                    profile.organization,
+                    profile.branchName,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                   : '';
                 const actionNeeded = needsMyAction(claim);
 
@@ -517,8 +512,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {claim.statusAdmin1 === 'APPROVED'
                               ? 'ACC'
                               : claim.statusAdmin1 === 'REJECTED'
-                              ? 'Ditolak'
-                              : 'Menunggu'}
+                                ? 'Ditolak'
+                                : 'Menunggu'}
                           </strong>
                         </span>
                         <span>
@@ -527,8 +522,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {claim.statusAdmin2 === 'APPROVED'
                               ? 'ACC'
                               : claim.statusAdmin2 === 'REJECTED'
-                              ? 'Ditolak'
-                              : 'Menunggu'}
+                                ? 'Ditolak'
+                                : 'Menunggu'}
                           </strong>
                         </span>
                       </div>
@@ -548,11 +543,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => onInspectClaim(claim)}
-                          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                            actionNeeded
+                          className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${actionNeeded
                               ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
                               : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
-                          }`}
+                            }`}
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>
@@ -619,12 +613,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     );
                     const hrMeta = profile
                       ? [
-                          profile.jobPosition,
-                          profile.organization,
-                          profile.branchName,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
+                        profile.jobPosition,
+                        profile.organization,
+                        profile.branchName,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
                       : '';
 
                     return (
@@ -648,78 +642,76 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {hrMeta || claim.employeeEmail}
                           </p>
                         </td>
-                      <td className="px-3 py-3 align-top max-w-xs">
-                        <p className="font-semibold text-[#033367]">
-                          {claim.category}
-                        </p>
-                        <p className="text-[#272422] line-clamp-2 mt-0.5">
-                          {claim.reason}
-                        </p>
-                      </td>
-                      <td className="px-3 py-3 align-top text-right whitespace-nowrap">
-                        <p className="font-mono font-semibold text-[#0a172e] tabular-nums">
-                          {formatRupiah(claim.amount)}
-                        </p>
-                        {(claim.bankName || claim.bankAccountNumber) && (
-                          <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
-                            {[claim.bankName, claim.bankAccountNumber]
-                              .filter(Boolean)
-                              .join(' · ')}
+                        <td className="px-3 py-3 align-top max-w-xs">
+                          <p className="font-semibold text-[#033367]">
+                            {claim.category}
                           </p>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 align-top">
-                        {renderApprovalStatus(claim.statusAdmin1)}
-                      </td>
-                      <td className="px-3 py-3 align-top">
-                        {renderApprovalStatus(claim.statusAdmin2)}
-                      </td>
-                      <td className="px-3 py-3 align-top">
-                        <span
-                          className={`font-semibold ${
-                            claim.overallStatus === 'Disetujui'
-                              ? 'text-green-700'
-                              : claim.overallStatus === 'Ditolak'
-                                ? 'text-red-600'
-                                : 'text-[#D97706]'
-                          }`}
-                        >
-                          {claim.overallStatus === 'Menunggu Admin HRGA'
-                            ? 'Menunggu HRGA'
-                            : claim.overallStatus === 'Menunggu Tim Finance'
-                              ? 'Menunggu Finance'
-                              : claim.overallStatus}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 align-top text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadPdf(claim, profile)}
-                            disabled={downloadingPdfId === claim.id}
-                            title="Unduh riwayat ini sebagai PDF"
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#272422] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                          <p className="text-[#272422] line-clamp-2 mt-0.5">
+                            {claim.reason}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 align-top text-right whitespace-nowrap">
+                          <p className="font-mono font-semibold text-[#0a172e] tabular-nums">
+                            {formatRupiah(claim.amount)}
+                          </p>
+                          {(claim.bankName || claim.bankAccountNumber) && (
+                            <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
+                              {[claim.bankName, claim.bankAccountNumber]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          {renderApprovalStatus(claim.statusAdmin1)}
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          {renderApprovalStatus(claim.statusAdmin2)}
+                        </td>
+                        <td className="px-3 py-3 align-top">
+                          <span
+                            className={`font-semibold ${claim.overallStatus === 'Disetujui'
+                                ? 'text-green-700'
+                                : claim.overallStatus === 'Ditolak'
+                                  ? 'text-red-600'
+                                  : 'text-[#D97706]'
+                              }`}
                           >
-                            <FileDown className="h-3.5 w-3.5 text-[#033367]" />
-                            <span>
-                              {downloadingPdfId === claim.id ? 'PDF...' : 'PDF'}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onInspectClaim(claim)}
-                            className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                              needsMyAction(claim)
-                                ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
-                                : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
-                            }`}
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            <span>
-                              {needsMyAction(claim) ? 'Tinjau' : 'Detail'}
-                            </span>
-                          </button>
-                        </div>
+                            {claim.overallStatus === 'Menunggu Admin HRGA'
+                              ? 'Menunggu HRGA'
+                              : claim.overallStatus === 'Menunggu Tim Finance'
+                                ? 'Menunggu Finance'
+                                : claim.overallStatus}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 align-top text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadPdf(claim, profile)}
+                              disabled={downloadingPdfId === claim.id}
+                              title="Unduh riwayat ini sebagai PDF"
+                              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#272422] hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+                            >
+                              <FileDown className="h-3.5 w-3.5 text-[#033367]" />
+                              <span>
+                                {downloadingPdfId === claim.id ? 'PDF...' : 'PDF'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onInspectClaim(claim)}
+                              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${needsMyAction(claim)
+                                  ? 'bg-[#ef8423] text-white hover:bg-[#d97318]'
+                                  : 'border border-slate-300 bg-white text-[#033367] hover:bg-slate-50'
+                                }`}
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>
+                                {needsMyAction(claim) ? 'Tinjau' : 'Detail'}
+                              </span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
