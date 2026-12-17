@@ -706,8 +706,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                             type="button"
                             onClick={() => handleToggleActive(u.email)}
                             className={`shrink-0 rounded border px-2 py-1 text-[11px] font-semibold ${u.active
-                                ? 'border-emerald-200 bg-emerald-50 text-[#16A34A]'
-                                : 'border-slate-200 bg-slate-50 text-slate-500'
+                              ? 'border-emerald-200 bg-emerald-50 text-[#16A34A]'
+                              : 'border-slate-200 bg-slate-50 text-slate-500'
                               }`}
                           >
                             {u.active ? 'Aktif' : 'Nonaktif'}

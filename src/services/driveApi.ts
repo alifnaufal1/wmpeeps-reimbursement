@@ -1,5 +1,8 @@
 import { OvertimeRecord, ReimbursementClaim } from '../types/reimbursement';
+<<<<<<< HEAD
 import { prepareUploadFile } from '../utils/fileCompression';
+=======
+>>>>>>> 6e67061 (feat: migrate to supabase)
 
 export interface DriveUploadResult {
     fileId: string;
@@ -49,11 +52,16 @@ export async function uploadFileToDriveBackend(
         kind: 'reimbursement' | 'overtime';
     }
 ): Promise<DriveUploadResult> {
+<<<<<<< HEAD
     const prepared = await prepareUploadFile(file);
     const uploadTarget = prepared.file;
 
     const formData = new FormData();
     formData.append('file', uploadTarget);
+=======
+    const formData = new FormData();
+    formData.append('file', file);
+>>>>>>> 6e67061 (feat: migrate to supabase)
     formData.append('kind', options.kind);
     if (options.folderId) {
         formData.append('folderId', options.folderId);
@@ -74,12 +82,15 @@ export async function uploadFileToDriveBackend(
         );
     }
 
+<<<<<<< HEAD
     if (res.status === 413) {
         throw new Error(
             'Ukuran file melebihi batas maksimal 4,5 MB pada server. Gunakan file atau gambar yang lebih kecil.'
         );
     }
 
+=======
+>>>>>>> 6e67061 (feat: migrate to supabase)
     const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
@@ -101,8 +112,13 @@ export async function uploadFileToDriveBackend(
         webViewLink:
             data.webViewLink ||
             `https://drive.google.com/file/d/${data.fileId}/view?usp=drivesdk`,
+<<<<<<< HEAD
         fileName: data.fileName || uploadTarget.name,
         mimeType: data.mimeType || uploadTarget.type || 'application/octet-stream',
+=======
+        fileName: data.fileName || file.name,
+        mimeType: data.mimeType || file.type || 'application/octet-stream',
+>>>>>>> 6e67061 (feat: migrate to supabase)
     };
 }
 
