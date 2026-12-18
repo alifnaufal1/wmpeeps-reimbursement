@@ -8,6 +8,10 @@ import {
   WhitelistUser,
 } from '../types/reimbursement';
 import { formatRupiah, MAX_REIMBURSEMENT_AMOUNT } from '../utils/formatters';
+import {
+  formatFileSizeLabel,
+  prepareUploadFile,
+} from '../utils/fileCompression';
 import { ConfirmModal } from './ConfirmModal';
 
 interface ClaimFormModalProps {
@@ -36,6 +40,8 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [reason, setReason] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [fileSizeHint, setFileSizeHint] = useState<string | null>(null);
+  const [isCompressingFile, setIsCompressingFile] = useState(false);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -56,11 +62,13 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       setBankName(editingClaim.bankName || currentUserProfile?.bankName || '');
       setBankAccountNumber(
         editingClaim.bankAccountNumber ||
-          currentUserProfile?.bankAccountNumber ||
-          ''
+        currentUserProfile?.bankAccountNumber ||
+        ''
       );
       setReason(editingClaim.reason || '');
       setFile(null);
+      setFileSizeHint(null);
+      setIsCompressingFile(false);
       setLocalPreviewUrl(null);
       setFormError(null);
     } else {
@@ -71,6 +79,8 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
       setBankAccountNumber(currentUserProfile?.bankAccountNumber || '');
       setReason('');
       setFile(null);
+      setFileSizeHint(null);
+      setIsCompressingFile(false);
       setLocalPreviewUrl(null);
       setFormError(null);
     }
@@ -98,16 +108,33 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
 
   const parsedAmount = Number(amountInput.replace(/[^\d]/g, '')) || 0;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0] || null;
+    e.target.value = '';
     if (!selected) return;
-    const maxBytes = 8 * 1024 * 1024;
-    if (selected.size > maxBytes) {
-      setFormError('Ukuran file bukti maksimal 8 MB.');
-      return;
-    }
+
     setFormError(null);
-    setFile(selected);
+    setFileSizeHint(null);
+    setIsCompressingFile(true);
+    try {
+      const prepared = await prepareUploadFile(selected);
+      setFile(prepared.file);
+      setFileSizeHint(
+        prepared.compressed
+          ? `Dikompres otomatis: ${formatFileSizeLabel(prepared.originalSize)} → ${formatFileSizeLabel(prepared.finalSize)}`
+          : formatFileSizeLabel(prepared.finalSize)
+      );
+    } catch (err) {
+      setFile(null);
+      setFileSizeHint(null);
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses file bukti pengeluaran.'
+      );
+    } finally {
+      setIsCompressingFile(false);
+    }
   };
 
   const handleValidateAndAskConfirm = (e: React.FormEvent) => {
@@ -281,11 +308,10 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                     if (formError) setFormError(null);
                   }}
                   placeholder="150000"
-                  className={`w-full rounded-md border pl-10 pr-3 py-2 text-sm font-mono tabular-nums focus:outline-none ${
-                    exceedsMaxAmount
+                  className={`w-full rounded-md border pl-10 pr-3 py-2 text-sm font-mono tabular-nums focus:outline-none ${exceedsMaxAmount
                       ? 'border-[#DC2626] bg-red-50/40 text-[#DC2626] focus:border-[#DC2626]'
                       : 'border-slate-300 text-[#0a172e] focus:border-[#ef8423]'
-                  }`}
+                    }`}
                 />
               </div>
               {exceedsMaxAmount ? (
@@ -369,19 +395,29 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                   {file
                     ? file.name
                     : editingClaim
-                    ? `Ganti bukti (saat ini: ${editingClaim.receiptName})`
-                    : 'Pilih foto struk atau dokumen PDF'}
+                      ? `Ganti bukti (saat ini: ${editingClaim.receiptName})`
+                      : 'Pilih foto struk atau dokumen PDF'}
                 </span>
                 <span className="text-[11px] text-slate-500 mt-1">
-                  JPG, PNG, WebP, PDF, atau DOC/DOCX — Maks. 8 MB
+                  JPG, PNG, WebP, GIF, atau PDF — Maks. 4,5 MB (gambar &gt; 4,2 MB otomatis dikompres)
                 </span>
                 <input
                   type="file"
-                  accept="image/*,.pdf,.doc,.docx"
-                  onChange={handleFileChange}
+                  accept="image/jpeg,image/png,image/webp,image/gif,.pdf"
+                  onChange={(e) => {
+                    void handleFileChange(e);
+                  }}
+                  disabled={isCompressingFile || isSubmitting}
                   className="sr-only"
                 />
               </label>
+
+              {isCompressingFile && (
+                <div className="mt-3 flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-[#033367]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span>Mengompres gambar agar sesuai batas maksimal 4,5 MB...</span>
+                </div>
+              )}
 
               {file && (
                 <div className="mt-3 flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2">
@@ -391,13 +427,21 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                     ) : (
                       <FileText className="h-4 w-4 shrink-0 text-[#ef8423]" />
                     )}
-                    <span className="truncate text-xs font-medium text-[#272422]">
-                      {file.name}
-                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-[#272422]">
+                        {file.name}
+                      </p>
+                      {fileSizeHint && (
+                        <p className="text-[11px] text-slate-500">{fileSizeHint}</p>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setFile(null)}
+                    onClick={() => {
+                      setFile(null);
+                      setFileSizeHint(null);
+                    }}
                     className="text-xs font-medium text-[#DC2626] hover:underline shrink-0 ml-3"
                   >
                     Hapus
@@ -420,23 +464,25 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCompressingFile}
                 className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-4 py-2.5 sm:py-2 text-xs font-semibold text-[#272422] hover:bg-slate-50 whitespace-nowrap"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || exceedsMaxAmount}
+                disabled={isSubmitting || isCompressingFile || exceedsMaxAmount}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md bg-[#ef8423] px-5 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
               >
-                {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {(isSubmitting || isCompressingFile) && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
                 <span>
                   {isSubmitting
                     ? 'Menyimpan...'
                     : editingClaim
-                    ? 'Simpan Perubahan'
-                    : 'Kirim Pengajuan'}
+                      ? 'Simpan Perubahan'
+                      : 'Kirim Pengajuan'}
                 </span>
               </button>
             </div>

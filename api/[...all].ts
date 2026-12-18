@@ -18,7 +18,7 @@ const ALLOWED_UPLOAD_MIMES = new Set([
     'application/pdf',
 ]);
 
-const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB (Vercel serverless max ~4.5 MB)
+const MAX_UPLOAD_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB Vercel limit
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -279,12 +279,18 @@ export function createApiApp() {
         (req, res, next) => {
             upload.single('file')(req, res, (err) => {
                 if (err) {
+                    const isTooLarge =
+                        typeof err === 'object' &&
+                        err !== null &&
+                        'code' in err &&
+                        (err as { code?: string }).code === 'LIMIT_FILE_SIZE';
                     res.status(400).json({
                         ok: false,
-                        error:
-                            err instanceof Error
+                        error: isTooLarge
+                            ? 'Ukuran file melebihi batas maksimal 4,5 MB.'
+                            : err instanceof Error
                                 ? err.message
-                                : 'File tidak valid atau melebihi batas ukuran.',
+                                : 'File tidak valid atau melebihi batas 4,5 MB.',
                     });
                     return;
                 }
