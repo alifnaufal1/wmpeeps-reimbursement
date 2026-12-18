@@ -258,6 +258,20 @@ function encodeRfc2047(text: string): string {
 export function createApiApp() {
     const app = express();
     app.set('trust proxy', 1);
+
+    // Normalize Vercel rewrite (/api/index?__path=...) back to /api/...
+    app.use((req, _res, next) => {
+        const urlObj = new URL(req.url || '/', 'http://localhost');
+        const rawPath = urlObj.searchParams.get('__path');
+        if (rawPath && rawPath.trim()) {
+            const normalizedSubPath = rawPath.replace(/^\/+/, '');
+            urlObj.searchParams.delete('__path');
+            const qs = urlObj.searchParams.toString();
+            req.url = `/api/${normalizedSubPath}${qs ? `?${qs}` : ''}`;
+        }
+        next();
+    });
+
     app.use(express.json({ limit: '1mb' }));
 
     // Health check endpoint for Drive backend status
