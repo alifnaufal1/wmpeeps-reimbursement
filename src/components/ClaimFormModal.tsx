@@ -314,8 +314,8 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
                   }}
                   placeholder="150000"
                   className={`w-full rounded-md border pl-10 pr-3 py-2 text-sm font-mono tabular-nums focus:outline-none ${exceedsMaxAmount
-                      ? 'border-[#DC2626] bg-red-50/40 text-[#DC2626] focus:border-[#DC2626]'
-                      : 'border-slate-300 text-[#0a172e] focus:border-[#ef8423]'
+                    ? 'border-[#DC2626] bg-red-50/40 text-[#DC2626] focus:border-[#DC2626]'
+                    : 'border-slate-300 text-[#0a172e] focus:border-[#ef8423]'
                     }`}
                 />
               </div>
