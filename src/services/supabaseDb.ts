@@ -325,7 +325,9 @@ export async function loadSupabaseWorkspaceBundle(
                 ? Number(cfgMap.get('overtime_pay_percent'))
                 : DEFAULT_OVERTIME_PAY_PERCENT,
         maintenanceMessage: cfgMap.get('maintenance_message') || DEFAULT_CONFIG.maintenanceMessage,
-        maintenanceMode: cfgMap.has('maintenance_mode') || DEFAULT_CONFIG.maintenanceMode,
+        maintenanceMode:
+            cfgMap.get('maintenance_mode')?.toLowerCase() === 'true' ||
+            DEFAULT_CONFIG.maintenanceMode,
     };
 
     // 3. Load users visible under RLS (admin/hr see all; employees see own + subordinates)
