@@ -65,6 +65,7 @@ interface OvertimeRecapAdjustmentModalProps {
   employeeName: string;
   records: OvertimeRecord[];
   overtimeUmpJakarta?: number;
+  isReadOnly: boolean;
   onClose: () => void;
   onSubmit: (
     adjustments: OvertimeRecapAdjustment[]
@@ -78,9 +79,13 @@ export const OvertimeRecapAdjustmentModal: React.FC<
   employeeName,
   records,
   overtimeUmpJakarta,
+  isReadOnly,
   onClose,
   onSubmit,
 }) => {
+  const readOnlyTitle = isReadOnly
+    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+    : undefined;
   const [drafts, setDrafts] = useState<AdjustmentDraft[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingAdjustments, setPendingAdjustments] = useState<
@@ -539,8 +544,9 @@ export const OvertimeRecapAdjustmentModal: React.FC<
             <button
               type="button"
               onClick={handleReview}
-              disabled={isSaving || drafts.length === 0}
-              className="rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-50"
+              disabled={isSaving || drafts.length === 0 || isReadOnly}
+              title={readOnlyTitle}
+              className="rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Tinjau Koreksi
             </button>
@@ -556,6 +562,8 @@ export const OvertimeRecapAdjustmentModal: React.FC<
         confirmLabel={`Simpan ${pendingAdjustments.length} koreksi`}
         variant="success"
         isLoading={isSaving}
+        isConfirmDisabled={isReadOnly}
+        confirmTitle={readOnlyTitle}
         onConfirm={handleConfirm}
         onCancel={() => setIsConfirmOpen(false)}
       />
