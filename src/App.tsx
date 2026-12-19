@@ -288,15 +288,11 @@ function MainApp() {
     decision: 'APPROVED' | 'REJECTED',
     note: string
   ) => {
-<<<<<<< HEAD
-    if (!user || !bundle) return;
-=======
     if (isReadOnly) {
       setDataError(maintenanceMessage);
       return;
     }
-    if (!user) return;
->>>>>>> 8a10923 (feat: maintenance mode)
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
@@ -400,15 +396,11 @@ function MainApp() {
     note: string,
     approvedHours?: number
   ) => {
-<<<<<<< HEAD
-    if (!user || !bundle) return;
-=======
     if (isReadOnly) {
       setDataError(maintenanceMessage);
       return;
     }
-    if (!user) return;
->>>>>>> 8a10923 (feat: maintenance mode)
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
@@ -442,15 +434,11 @@ function MainApp() {
     approvedHours: number,
     note: string
   ) => {
-<<<<<<< HEAD
-    if (!user || !bundle) return;
-=======
     if (isReadOnly) {
       setDataError(maintenanceMessage);
       return;
     }
-    if (!user) return;
->>>>>>> 8a10923 (feat: maintenance mode)
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
@@ -485,9 +473,6 @@ function MainApp() {
   const handleAdjustApprovedOvertimes = async (
     adjustments: OvertimeRecapAdjustment[]
   ): Promise<OvertimeRecapAdjustmentResult> => {
-<<<<<<< HEAD
-    if (!user || !bundle) throw new Error('Sesi pengguna tidak tersedia.');
-=======
     if (isReadOnly) {
       setDataError(maintenanceMessage);
       return {
@@ -499,8 +484,7 @@ function MainApp() {
         notificationFailures: 0,
       };
     }
-    if (!user) throw new Error('Sesi pengguna tidak tersedia.');
->>>>>>> 8a10923 (feat: maintenance mode)
+    if (!user || !bundle) throw new Error('Sesi pengguna tidak tersedia.');
     setIsMutating(true);
     setDataError(null);
     try {
@@ -553,9 +537,6 @@ function MainApp() {
     decision: 'APPROVED' | 'REJECTED',
     note: string
   ) => {
-<<<<<<< HEAD
-    if (!user || !bundle) throw new Error('Sesi pengguna tidak tersedia.');
-=======
     if (isReadOnly) {
       setDataError(maintenanceMessage);
       return {
@@ -566,8 +547,7 @@ function MainApp() {
         })),
       };
     }
-    if (!user) throw new Error('Sesi pengguna tidak tersedia.');
->>>>>>> 8a10923 (feat: maintenance mode)
+    if (!user || !bundle) throw new Error('Sesi pengguna tidak tersedia.');
 
     setIsMutating(true);
     setDataError(null);
@@ -592,15 +572,11 @@ function MainApp() {
   };
 
   const handleSaveConfig = async (nextConfig: AppConfig) => {
-<<<<<<< HEAD
-    if (!user || !bundle) return;
-=======
     if (isReadOnly) {
       setDataError(maintenanceMessage);
       return;
     }
-    if (!user) return;
->>>>>>> 8a10923 (feat: maintenance mode)
+    if (!user || !bundle) return;
     setIsMutating(true);
     setDataError(null);
     try {
@@ -900,13 +876,8 @@ function MainApp() {
       {(isSidebarOpen || isMobileMenuOpen) && (
         <aside
           className={`${isMobileMenuOpen
-<<<<<<< HEAD
             ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
             : 'hidden'
-=======
-            ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
-            : 'hidden'
->>>>>>> 8a10923 (feat: maintenance mode)
             } ${isSidebarOpen
               ? 'md:sticky md:top-0 md:h-screen md:flex md:w-[320px] md:overflow-hidden md:shadow-none'
               : 'md:hidden'

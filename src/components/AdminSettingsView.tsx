@@ -50,24 +50,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   onSaveConfig,
   onSaveUsers,
 }) => {
-<<<<<<< HEAD
-  const [activeSubTab, setActiveSubTab] = useState<'whitelist' | 'config'>(
-    'whitelist'
-  );
-=======
   const readOnlyTitle = isReadOnly
     ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
     : undefined;
-<<<<<<< HEAD
-  const [activeSubTab, setActiveSubTab] = useState<
-    'whitelist' | 'config' | 'appscript'
-  >('whitelist');
->>>>>>> 8a10923 (feat: maintenance mode)
-=======
   const [activeSubTab, setActiveSubTab] = useState<'whitelist' | 'config'>(
     'whitelist'
   );
->>>>>>> c1465e0 (feat: add maintenance mode)
 
   const canEditSuperAdmin =
     currentRole === 'super_admin' || currentRole === 'setup_owner';

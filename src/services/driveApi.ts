@@ -1,12 +1,5 @@
 import { OvertimeRecord, ReimbursementClaim } from '../types/reimbursement';
-<<<<<<< HEAD
-<<<<<<< HEAD
 import { prepareUploadFile } from '../utils/fileCompression';
-=======
->>>>>>> 6e67061 (feat: migrate to supabase)
-=======
-import { prepareUploadFile } from '../utils/fileCompression';
->>>>>>> faccc05 (feat: auto compression)
 
 export interface DriveUploadResult {
     fileId: string;
@@ -56,24 +49,11 @@ export async function uploadFileToDriveBackend(
         kind: 'reimbursement' | 'overtime';
     }
 ): Promise<DriveUploadResult> {
-<<<<<<< HEAD
-<<<<<<< HEAD
     const prepared = await prepareUploadFile(file);
     const uploadTarget = prepared.file;
 
     const formData = new FormData();
     formData.append('file', uploadTarget);
-=======
-    const formData = new FormData();
-    formData.append('file', file);
->>>>>>> 6e67061 (feat: migrate to supabase)
-=======
-    const prepared = await prepareUploadFile(file);
-    const uploadTarget = prepared.file;
-
-    const formData = new FormData();
-    formData.append('file', uploadTarget);
->>>>>>> faccc05 (feat: auto compression)
     formData.append('kind', options.kind);
     if (options.folderId) {
         formData.append('folderId', options.folderId);
@@ -94,21 +74,12 @@ export async function uploadFileToDriveBackend(
         );
     }
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> faccc05 (feat: auto compression)
     if (res.status === 413) {
         throw new Error(
             'Ukuran file melebihi batas maksimal 4,5 MB pada server. Gunakan file atau gambar yang lebih kecil.'
         );
     }
 
-<<<<<<< HEAD
-=======
->>>>>>> 6e67061 (feat: migrate to supabase)
-=======
->>>>>>> faccc05 (feat: auto compression)
     const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
         error?: string;
@@ -130,18 +101,8 @@ export async function uploadFileToDriveBackend(
         webViewLink:
             data.webViewLink ||
             `https://drive.google.com/file/d/${data.fileId}/view?usp=drivesdk`,
-<<<<<<< HEAD
-<<<<<<< HEAD
         fileName: data.fileName || uploadTarget.name,
         mimeType: data.mimeType || uploadTarget.type || 'application/octet-stream',
-=======
-        fileName: data.fileName || file.name,
-        mimeType: data.mimeType || file.type || 'application/octet-stream',
->>>>>>> 6e67061 (feat: migrate to supabase)
-=======
-        fileName: data.fileName || uploadTarget.name,
-        mimeType: data.mimeType || uploadTarget.type || 'application/octet-stream',
->>>>>>> faccc05 (feat: auto compression)
     };
 }
 

@@ -476,14 +476,14 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
               </button>
               <button
                 type="submit"
-<<<<<<< HEAD
-                disabled={isSubmitting || isCompressingFile || exceedsMaxAmount}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md bg-[#ef8423] px-5 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
-=======
-                disabled={isSubmitting || exceedsMaxAmount || isReadOnly}
+                disabled={
+                  isSubmitting ||
+                  isCompressingFile ||
+                  exceedsMaxAmount ||
+                  isReadOnly
+                }
                 title={readOnlyTitle}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md bg-[#ef8423] px-5 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
->>>>>>> 8a10923 (feat: maintenance mode)
               >
                 {(isSubmitting || isCompressingFile) && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
