@@ -5,14 +5,19 @@ import { WhitelistUser } from '../types/reimbursement';
 interface EmployeeProfileViewProps {
   profile: WhitelistUser;
   isSaving: boolean;
+  isReadOnly: boolean;
   onSave: (bankName: string, bankAccountNumber: string) => Promise<void>;
 }
 
 export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
   profile,
   isSaving,
+  isReadOnly,
   onSave,
 }) => {
+  const readOnlyTitle = isReadOnly
+    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+    : undefined;
   const [bankName, setBankName] = useState(profile.bankName || '');
   const [bankAccountNumber, setBankAccountNumber] = useState(
     profile.bankAccountNumber || ''
@@ -98,8 +103,9 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
           </div>
           <button
             type="submit"
-            disabled={isSaving}
-            className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60"
+            disabled={isSaving || isReadOnly}
+            title={readOnlyTitle}
+            className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             Simpan Profil

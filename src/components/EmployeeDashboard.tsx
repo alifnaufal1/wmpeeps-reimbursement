@@ -10,6 +10,7 @@ interface EmployeeDashboardProps {
   claims: ReimbursementClaim[];
   isLoading: boolean;
   isRefreshing?: boolean;
+  isReadOnly: boolean;
   onOpenNewClaim: () => void;
   onInspectClaim: (claim: ReimbursementClaim) => void;
   onEditClaim: (claim: ReimbursementClaim) => void;
@@ -21,10 +22,14 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
   claims,
   isLoading,
   isRefreshing = false,
+  isReadOnly,
   onOpenNewClaim,
   onInspectClaim,
   onEditClaim,
 }) => {
+  const readOnlyTitle = isReadOnly
+    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+    : undefined;
   const [statusFilter, setStatusFilter] = useState<FilterOption>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -210,7 +215,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
               <button
                 type="button"
                 onClick={onOpenNewClaim}
-                className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318]"
+                disabled={isReadOnly}
+                title={readOnlyTitle}
+                className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Reimbursement Pertama</span>
@@ -289,7 +296,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => onEditClaim(claim)}
-                          className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2]"
+                          disabled={isReadOnly}
+                          title={readOnlyTitle}
+                          className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <Pencil className="h-3 w-3" />
                           <span>Edit</span>
@@ -415,7 +424,9 @@ export const EmployeeDashboard: React.FC<EmployeeDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onEditClaim(claim)}
-                                className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2]"
+                                disabled={isReadOnly}
+                                title={readOnlyTitle}
+                                className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Pencil className="h-3 w-3" />
                                 <span>Edit</span>

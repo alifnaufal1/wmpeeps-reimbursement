@@ -43,7 +43,22 @@ const APP_DEFAULTS = {
     PropertiesService.getScriptProperties().getProperty('SUPER_ADMIN_EMAIL'),
   OVERTIME_UMP_JAKARTA: 5729876,
   OVERTIME_PAY_PERCENT: 70,
+  DEFAULT_MAINTENANCE_MESSAGE:
+    'Sistem sedang dalam pemeliharaan untuk pembaruan data. Untuk sementara semua pengguna hanya dapat melihat data dan tidak dapat membuat atau mengubah pengajuan.',
 };
+
+const WRITE_ACTIONS = [
+  'submitClaim',
+  'reviseClaim',
+  'saveEmployeeBankProfile',
+  'adminDecision',
+  'submitOvertime',
+  'editOvertime',
+  'overtimeDecision',
+  'adjustApprovedOvertime',
+  'saveConfig',
+  'saveUsers',
+];
 
 const REIMBURSEMENT_HEADERS = [
   'id',
@@ -238,6 +253,12 @@ function setupSpreadsheet() {
     'overtime_pay_percent',
     cfg.overtime_pay_percent || String(APP_DEFAULTS.OVERTIME_PAY_PERCENT)
   );
+  upsertConfigKey_(ss, 'maintenance_mode', cfg.maintenance_mode || 'false');
+  upsertConfigKey_(
+    ss,
+    'maintenance_message',
+    cfg.maintenance_message || APP_DEFAULTS.DEFAULT_MAINTENANCE_MESSAGE
+  );
 
   upsertConfigKey_(ss, 'spreadsheet_id', ss.getId());
   seedInitialUsers_(ss);
@@ -309,15 +330,27 @@ function doPost(e) {
       return jsonOut_(handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole));
     }
 
-    if (resolvedRole === 'hr' && action !== 'getOvertimeEvidencePreview') {
-      return jsonOut_({ ok: false, error: 'Role HR hanya dapat melihat data overtime.' });
-    }
-
     if (resolvedRole === 'unregistered') {
       return jsonOut_({
         ok: false,
         error: 'Email ' + authUser.email + ' belum terdaftar di tab Users Spreadsheet.',
       });
+    }
+
+    // Guard Read-Only Maintenance Mode (mengunci SEMUA role termasuk Admin & Super Admin)
+    if (WRITE_ACTIONS.indexOf(action) !== -1) {
+      const maintenance = getMaintenanceStateFromConfig_(cfg);
+      if (maintenance.maintenanceMode) {
+        return jsonOut_({
+          ok: false,
+          error: maintenance.maintenanceMessage,
+          maintenanceMode: true,
+        });
+      }
+    }
+
+    if (resolvedRole === 'hr' && action !== 'getOvertimeEvidencePreview') {
+      return jsonOut_({ ok: false, error: 'Role HR hanya dapat melihat data overtime.' });
     }
 
     if (action === 'submitClaim') {
@@ -430,6 +463,8 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
       return u.email === authUser.email && u.active;
     }) || null;
 
+  const maintenance = getMaintenanceStateFromConfig_(cfg);
+
   const isFinanceOnly = resolvedRole === 'admin_1';
   const isSoleOvertimeApprover = resolvedRole === 'admin_2';
   const canViewReimbursementAdmin =
@@ -480,6 +515,8 @@ function handleGetWorkspaceBundle_(ss, cfg, users, authUser, resolvedRole) {
       cfg.overtime_pay_percent !== undefined && cfg.overtime_pay_percent !== '' && !isNaN(Number(cfg.overtime_pay_percent))
         ? Number(cfg.overtime_pay_percent)
         : APP_DEFAULTS.OVERTIME_PAY_PERCENT,
+    maintenanceMode: maintenance.maintenanceMode,
+    maintenanceMessage: maintenance.maintenanceMessage,
   };
 
   if (resolvedRole === 'unregistered') {
@@ -866,7 +903,7 @@ function computeOvertimeDurationServer_(startTime, endTime) {
   const sh = Number(sMatch[1]);
   const sm = Number(sMatch[2]);
   const eh = Number(eMatch[1]);
-  const em = Number(eMatch[2]);   
+  const em = Number(eMatch[2]);
   if (sh > 23 || eh > 23 || sm > 59 || em > 59) {
     throw new Error('Jam mulai atau jam selesai tidak valid.');
   }
@@ -1499,6 +1536,21 @@ function handleSaveConfig_(ss, nextCfg, resolvedRole) {
           : APP_DEFAULTS.OVERTIME_PAY_PERCENT
       ),
     ],
+    [
+      'maintenance_mode',
+      nextCfg.maintenanceMode !== undefined
+        ? String(Boolean(nextCfg.maintenanceMode))
+        : String(existing.maintenance_mode || 'false').toLowerCase() === 'true'
+        ? 'true'
+        : 'false',
+    ],
+    [
+      'maintenance_message',
+      nextCfg.maintenanceMessage !== undefined &&
+      String(nextCfg.maintenanceMessage).trim() !== ''
+        ? String(nextCfg.maintenanceMessage).trim()
+        : existing.maintenance_message || APP_DEFAULTS.DEFAULT_MAINTENANCE_MESSAGE,
+    ],
   ];
 
   const sheet = ss.getSheetByName(APP_DEFAULTS.SHEET_CONFIG);
@@ -1760,7 +1812,13 @@ function readConfigMap_(ss) {
     const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
     rows.forEach(function (r) {
       const k = String(r[0] || '').trim();
-      if (k) map[k] = String(r[1] || '').trim();
+      if (!k) return;
+      const kLower = k.toLowerCase();
+      if (kLower === 'maintenance_mode' || kLower === 'maintenance_message') {
+        map[kLower] = String(r[1] || '').trim();
+      } else {
+        map[k] = String(r[1] || '').trim();
+      }
     });
   }
   if (!map.admin_1_email) map.admin_1_email = APP_DEFAULTS.ADMIN_1_DEFAULT_EMAIL;
@@ -1772,7 +1830,25 @@ function readConfigMap_(ss) {
   if (map.overtime_pay_percent === undefined || map.overtime_pay_percent === '') {
     map.overtime_pay_percent = String(APP_DEFAULTS.OVERTIME_PAY_PERCENT);
   }
+  if (!map.maintenance_mode) map.maintenance_mode = 'false';
+  if (!map.maintenance_message) map.maintenance_message = APP_DEFAULTS.DEFAULT_MAINTENANCE_MESSAGE;
   return map;
+}
+
+function getMaintenanceStateFromConfig_(cfg) {
+  const rawMode = String((cfg && cfg.maintenance_mode) || 'false')
+    .trim()
+    .toLowerCase();
+  const rawMessage = String((cfg && cfg.maintenance_message) || '').trim();
+  return {
+    maintenanceMode:
+      rawMode === 'true' || rawMode === '1' || rawMode === 'ya' || rawMode === 'yes',
+    maintenanceMessage: rawMessage || APP_DEFAULTS.DEFAULT_MAINTENANCE_MESSAGE,
+  };
+}
+
+function getMaintenanceState_(spreadsheet) {
+  return getMaintenanceStateFromConfig_(readConfigMap_(spreadsheet));
 }
 
 function upsertConfigKey_(ss, key, value) {

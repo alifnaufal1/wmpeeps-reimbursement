@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  AlertTriangle,
   CalendarClock,
   ClipboardList,
   Clock,
@@ -116,6 +117,11 @@ function MainApp() {
     return true;
   });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const isReadOnly = Boolean(bundle?.config?.maintenanceMode);
+  const maintenanceMessage =
+    bundle?.config?.maintenanceMessage?.trim() ||
+    'Sistem sedang dalam pemeliharaan untuk pembaruan data. Untuk sementara semua pengguna hanya dapat melihat data dan tidak dapat membuat atau mengubah pengajuan.';
 
   const setSidebarVisible = useCallback((next: boolean) => {
     setIsSidebarOpen(next);
@@ -303,6 +309,10 @@ function MainApp() {
     payload: ClaimFormPayload,
     claimToEdit: ReimbursementClaim | null
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user?.email || !bundle) return;
     setIsMutating(true);
     setDataError(null);
@@ -333,6 +343,10 @@ function MainApp() {
     decision: 'APPROVED' | 'REJECTED',
     note: string
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user) return;
     setIsMutating(true);
     setDataError(null);
@@ -359,6 +373,10 @@ function MainApp() {
     payload: OvertimeFormPayload,
     overtimeToEdit: OvertimeRecord | null
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user?.email || !bundle) return;
     setIsMutating(true);
     setDataError(null);
@@ -387,6 +405,10 @@ function MainApp() {
     bankName: string,
     bankAccountNumber: string
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user || bundle?.resolvedRole !== 'karyawan') return;
     setIsMutating(true);
     setDataError(null);
@@ -416,6 +438,10 @@ function MainApp() {
     note: string,
     approvedHours?: number
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user) return;
     setIsMutating(true);
     setDataError(null);
@@ -453,6 +479,10 @@ function MainApp() {
     approvedHours: number,
     note: string
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user) return;
     setIsMutating(true);
     setDataError(null);
@@ -486,6 +516,17 @@ function MainApp() {
   const handleAdjustApprovedOvertimes = async (
     adjustments: OvertimeRecapAdjustment[]
   ): Promise<OvertimeRecapAdjustmentResult> => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return {
+        succeeded: 0,
+        failures: adjustments.map(({ overtime }) => ({
+          overtimeId: overtime.id,
+          message: maintenanceMessage,
+        })),
+        notificationFailures: 0,
+      };
+    }
     if (!user) throw new Error('Sesi pengguna tidak tersedia.');
     setIsMutating(true);
     setDataError(null);
@@ -538,6 +579,16 @@ function MainApp() {
     decision: 'APPROVED' | 'REJECTED',
     note: string
   ) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return {
+        succeeded: 0,
+        failures: overtimes.map((overtime) => ({
+          overtimeId: overtime.id,
+          message: maintenanceMessage,
+        })),
+      };
+    }
     if (!user) throw new Error('Sesi pengguna tidak tersedia.');
 
     setIsMutating(true);
@@ -580,6 +631,10 @@ function MainApp() {
   };
 
   const handleSaveConfig = async (nextConfig: AppConfig) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user) return;
     setIsMutating(true);
     setDataError(null);
@@ -598,6 +653,10 @@ function MainApp() {
   };
 
   const handleSaveUsers = async (nextUsers: WhitelistUser[]) => {
+    if (isReadOnly) {
+      setDataError(maintenanceMessage);
+      return;
+    }
     if (!user) return;
     setIsMutating(true);
     setDataError(null);
@@ -767,9 +826,9 @@ function MainApp() {
             ? 'Riwayat Overtime Saya'
             : activeTab === 'employee_profile'
               ? 'Profil Karyawan'
-            : activeTab === 'admin_settings'
-              ? 'Pengaturan & Whitelist'
-              : 'Riwayat Reimbursement Saya';
+              : activeTab === 'admin_settings'
+                ? 'Pengaturan & Whitelist'
+                : 'Riwayat Reimbursement Saya';
 
   const showMobileBottomCta =
     canViewPersonalTabs &&
@@ -788,11 +847,11 @@ function MainApp() {
         },
         ...(canEditEmployeeProfile
           ? [
-              {
-                value: 'employee_profile' as ActiveTab,
-                label: 'Profil',
-              },
-            ]
+            {
+              value: 'employee_profile' as ActiveTab,
+              label: 'Profil',
+            },
+          ]
           : []),
       ]
       : []),
@@ -836,15 +895,13 @@ function MainApp() {
       {/* Left Sidebar (#0a172e Midnight Navy): slide-over drawer on mobile, collapsible sidebar on desktop */}
       {(isSidebarOpen || isMobileMenuOpen) && (
         <aside
-          className={`${
-            isMobileMenuOpen
-              ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
-              : 'hidden'
-          } ${
-            isSidebarOpen
+          className={`${isMobileMenuOpen
+            ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
+            : 'hidden'
+            } ${isSidebarOpen
               ? 'md:sticky md:top-0 md:h-screen md:flex md:w-[320px] md:overflow-hidden md:shadow-none'
               : 'md:hidden'
-          } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
+            } shrink-0 bg-[#0a172e] text-white flex-col justify-between overflow-y-auto`}
         >
           <div>
             <div className="border-b border-white/10 px-5 py-4 flex items-center justify-between gap-3">
@@ -879,8 +936,8 @@ function MainApp() {
                     type="button"
                     onClick={() => handleSelectTab('employee_history')}
                     className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_history'
-                        ? 'bg-[#033367] text-white'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`}
                   >
                     <History className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -890,8 +947,8 @@ function MainApp() {
                     type="button"
                     onClick={() => handleSelectTab('employee_overtime')}
                     className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_overtime'
-                        ? 'bg-[#033367] text-white'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      ? 'bg-[#033367] text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`}
                   >
                     <Clock className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -902,8 +959,8 @@ function MainApp() {
                       type="button"
                       onClick={() => handleSelectTab('employee_profile')}
                       className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'employee_profile'
-                          ? 'bg-[#033367] text-white'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        ? 'bg-[#033367] text-white'
+                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
                         }`}
                     >
                       <IdCard className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -918,8 +975,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('supervisor_overtime')}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'supervisor_overtime'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -939,8 +996,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('admin_queue')}
                   className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'admin_queue'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <ClipboardList className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -953,8 +1010,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('overtime_overview')}
                   className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'overtime_overview'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -969,8 +1026,8 @@ function MainApp() {
                   type="button"
                   onClick={() => handleSelectTab('admin_settings')}
                   className={`flex w-full items-center gap-3 rounded-md px-3.5 py-2.5 text-left text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'admin_settings'
-                      ? 'bg-[#033367] text-white'
-                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    ? 'bg-[#033367] text-white'
+                    : 'text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                 >
                   <Settings className="h-4 w-4 shrink-0 text-[#ef8423]" />
@@ -1101,7 +1158,13 @@ function MainApp() {
                 onClick={() => {
                   setFormOpen(true);
                 }}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+                disabled={isReadOnly}
+                title={
+                  isReadOnly
+                    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+                    : undefined
+                }
+                className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Reimbursement</span>
@@ -1114,7 +1177,13 @@ function MainApp() {
                 onClick={() => {
                   setOvertimeFormOpen(true);
                 }}
-                className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+                disabled={isReadOnly}
+                title={
+                  isReadOnly
+                    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+                    : undefined
+                }
+                className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
                 <span>Ajukan Overtime</span>
@@ -1149,6 +1218,23 @@ function MainApp() {
           className={`flex-1 p-4 sm:p-6 ${showMobileBottomCta ? 'pb-24 md:pb-6' : ''
             } max-w-[1440px] w-full mx-auto space-y-4 sm:space-y-5`}
         >
+          {isReadOnly && (
+            <div
+              role="status"
+              className="border-b border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 sm:px-6"
+            >
+              <div className="mx-auto flex max-w-7xl items-start gap-3">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div className="text-xs leading-relaxed sm:text-sm">
+                  <p className="font-semibold">
+                    Mode Pemeliharaan — Hanya Lihat (Read-Only)
+                  </p>
+                  <p className="mt-0.5 text-amber-900">{maintenanceMessage}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {toastMessage && (
             <div
               role="status"
@@ -1192,6 +1278,7 @@ function MainApp() {
               claims={myPersonalClaims}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
+              isReadOnly={isReadOnly}
               onOpenNewClaim={() => {
                 setFormOpen(true);
                 setEditingClaim(null);
@@ -1215,6 +1302,7 @@ function MainApp() {
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
+              isReadOnly={isReadOnly}
               onOpenNewOvertime={() => {
                 setEditingOvertime(null);
                 setOvertimeFormOpen(true);
@@ -1231,6 +1319,7 @@ function MainApp() {
             <EmployeeProfileView
               profile={bundle.currentUserProfile}
               isSaving={isMutating}
+              isReadOnly={isReadOnly}
               onSave={handleSaveEmployeeProfile}
             />
           ) : activeTab === 'supervisor_overtime' && isSupervisor ? (
@@ -1247,6 +1336,7 @@ function MainApp() {
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
+              isReadOnly={isReadOnly}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
               onBulkOvertimeDecision={handleBulkOvertimeDecision}
               onAdjustApprovedOvertimes={handleAdjustApprovedOvertimes}
@@ -1263,6 +1353,7 @@ function MainApp() {
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
+              isReadOnly={isReadOnly}
               onInspectOvertime={(ot) => setInspectingOvertime(ot)}
             />
           ) : activeTab === 'admin_settings' && canManageSettings && bundle ? (
@@ -1272,6 +1363,7 @@ function MainApp() {
               currentRole={role}
               scriptUrl={scriptUrl}
               isSaving={isMutating}
+              isReadOnly={isReadOnly}
               onSaveConfig={handleSaveConfig}
               onSaveUsers={handleSaveUsers}
             />
@@ -1297,6 +1389,7 @@ function MainApp() {
               overtimePayPercent={bundle?.config.overtimePayPercent}
               isLoading={isLoadingData && !bundle}
               isRefreshing={isLoadingData && Boolean(bundle)}
+              isReadOnly={isReadOnly}
               onOpenNewOvertime={
                 role === 'hr' ? undefined : () => setOvertimeFormOpen(true)
               }
@@ -1313,7 +1406,13 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setFormOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+              disabled={isReadOnly}
+              title={
+                isReadOnly
+                  ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+                  : undefined
+              }
+              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FilePlus2 className="h-4 w-4" />
               <span>Ajukan Reimbursement</span>
@@ -1322,7 +1421,13 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setOvertimeFormOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap"
+              disabled={isReadOnly}
+              title={
+                isReadOnly
+                  ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+                  : undefined
+              }
+              className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FilePlus2 className="h-4 w-4" />
               <span>Ajukan Overtime</span>
@@ -1338,6 +1443,7 @@ function MainApp() {
           editingClaim={editingClaim}
           currentUserProfile={bundle?.currentUserProfile || null}
           isSubmitting={isMutating}
+          isReadOnly={isReadOnly}
           onClose={() => {
             setFormOpen(false);
             setEditingClaim(null);
@@ -1354,6 +1460,7 @@ function MainApp() {
           editingOvertime={editingOvertime}
           hasOvertimeApprover={Boolean(bundle?.hasOvertimeApprover)}
           isSubmitting={isMutating}
+          isReadOnly={isReadOnly}
           onClose={() => {
             setOvertimeFormOpen(false);
             setEditingOvertime(null);
@@ -1379,6 +1486,7 @@ function MainApp() {
         admin1Name={admin1Name}
         admin2Name={admin2Name}
         isUpdating={isMutating}
+        isReadOnly={isReadOnly}
         onClose={() => setInspectingClaim(null)}
         onAdminDecision={handleAdminDecision}
       />
@@ -1412,6 +1520,7 @@ function MainApp() {
           overtimeUmpJakarta={bundle?.config.overtimeUmpJakarta}
           overtimePayPercent={bundle?.config.overtimePayPercent}
           isUpdating={isMutating}
+          isReadOnly={isReadOnly}
           onClose={() => setInspectingOvertime(null)}
           onOvertimeDecision={handleOvertimeDecision}
           onAdjustApprovedOvertime={handleAdjustApprovedOvertime}

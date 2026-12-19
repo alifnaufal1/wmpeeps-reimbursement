@@ -11,6 +11,8 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   variant?: 'primary' | 'danger' | 'success';
   isLoading?: boolean;
+  isConfirmDisabled?: boolean;
+  confirmTitle?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -25,6 +27,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelLabel = 'Batal',
   variant = 'primary',
   isLoading = false,
+  isConfirmDisabled = false,
+  confirmTitle,
   onConfirm,
   onCancel,
 }) => {
@@ -106,8 +110,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={isLoading}
-            className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md px-4 py-2.5 sm:py-2 text-xs font-semibold transition-colors disabled:opacity-60 whitespace-nowrap ${confirmBtnClass}`}
+            disabled={isLoading || isConfirmDisabled}
+            title={confirmTitle}
+            className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md px-4 py-2.5 sm:py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap ${confirmBtnClass}`}
           >
             {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>{isLoading ? 'Menyimpan...' : confirmLabel}</span>

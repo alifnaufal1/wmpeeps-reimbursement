@@ -15,6 +15,7 @@ interface ClaimFormModalProps {
   editingClaim: ReimbursementClaim | null;
   currentUserProfile: WhitelistUser | null;
   isSubmitting: boolean;
+  isReadOnly: boolean;
   onClose: () => void;
   onSubmit: (payload: ClaimFormPayload, editingClaim: ReimbursementClaim | null) => Promise<void>;
 }
@@ -24,9 +25,13 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
   editingClaim,
   currentUserProfile,
   isSubmitting,
+  isReadOnly,
   onClose,
   onSubmit,
 }) => {
+  const readOnlyTitle = isReadOnly
+    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+    : undefined;
   const [expenseDate, setExpenseDate] = useState(
     new Date().toISOString().slice(0, 10)
   );
@@ -427,8 +432,9 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || exceedsMaxAmount}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md bg-[#ef8423] px-5 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60 whitespace-nowrap"
+                disabled={isSubmitting || exceedsMaxAmount || isReadOnly}
+                title={readOnlyTitle}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-md bg-[#ef8423] px-5 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
               >
                 {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>
@@ -465,6 +471,8 @@ export const ClaimFormModal: React.FC<ClaimFormModalProps> = ({
         ]}
         confirmLabel={editingClaim ? 'Ya, Simpan Perubahan' : 'Ya, Kirim Pengajuan'}
         isLoading={isSubmitting}
+        isConfirmDisabled={isReadOnly}
+        confirmTitle={readOnlyTitle}
         onConfirm={handleConfirmedSubmit}
         onCancel={() => setConfirmOpen(false)}
       />

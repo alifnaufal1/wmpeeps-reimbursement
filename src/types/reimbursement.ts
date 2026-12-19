@@ -134,6 +134,8 @@ export interface AppConfig {
   superAdminEmail?: string;
   overtimeUmpJakarta?: number;
   overtimePayPercent?: number;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
 }
 
 export interface WorkspaceBundle {

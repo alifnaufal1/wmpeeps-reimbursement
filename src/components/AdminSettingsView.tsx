@@ -37,6 +37,7 @@ interface AdminSettingsViewProps {
   currentRole?: ResolvedSessionRole;
   scriptUrl: string;
   isSaving: boolean;
+  isReadOnly: boolean;
   onSaveConfig: (nextConfig: AppConfig) => Promise<void>;
   onSaveUsers: (nextUsers: WhitelistUser[]) => Promise<void>;
 }
@@ -47,9 +48,13 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   currentRole = 'setup_owner',
   scriptUrl,
   isSaving,
+  isReadOnly,
   onSaveConfig,
   onSaveUsers,
 }) => {
+  const readOnlyTitle = isReadOnly
+    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+    : undefined;
   const [activeSubTab, setActiveSubTab] = useState<
     'whitelist' | 'config' | 'appscript'
   >('whitelist');
@@ -604,7 +609,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#033367] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0a172e]"
+                disabled={isReadOnly}
+                title={readOnlyTitle}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#033367] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0a172e] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Tambah ke Daftar</span>
@@ -677,8 +684,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmAction({ type: 'save_users' })}
-                  disabled={isSaving || !hasUnsavedUserChanges}
-                  className="rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-50 whitespace-nowrap"
+                  disabled={isSaving || !hasUnsavedUserChanges || isReadOnly}
+                  title={readOnlyTitle}
+                  className="rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSaving
                     ? 'Menyimpan...'
@@ -800,7 +808,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveDraftUser(u.email)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#DC2626] hover:underline"
+                            disabled={isReadOnly}
+                            title={readOnlyTitle}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#DC2626] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>Hapus dari Daftar</span>
@@ -909,7 +919,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleRemoveDraftUser(u.email)}
-                              className="inline-flex items-center gap-1 text-[#DC2626] hover:underline"
+                              disabled={isReadOnly}
+                              title={readOnlyTitle}
+                              className="inline-flex items-center gap-1 text-[#DC2626] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>Hapus</span>
@@ -1123,8 +1135,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             <button
               type="button"
               onClick={() => setConfirmAction({ type: 'save_config' })}
-              disabled={isSaving}
-              className="w-full sm:w-auto rounded-md bg-[#ef8423] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] disabled:opacity-60"
+              disabled={isSaving || isReadOnly}
+              title={readOnlyTitle}
+              className="w-full sm:w-auto rounded-md bg-[#ef8423] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving ? 'Menyimpan...' : 'Simpan Konfigurasi ke Sheet'}
             </button>
@@ -1211,6 +1224,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         }
         confirmLabel="Ya, Simpan ke Spreadsheet"
         isLoading={isSaving}
+        isConfirmDisabled={isReadOnly}
+        confirmTitle={readOnlyTitle}
         onConfirm={handleConfirmExecute}
         onCancel={() => setConfirmAction(null)}
       />

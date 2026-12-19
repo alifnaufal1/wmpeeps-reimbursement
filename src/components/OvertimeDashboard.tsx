@@ -49,6 +49,7 @@ interface OvertimeDashboardProps {
   overtimePayPercent?: number;
   isLoading: boolean;
   isRefreshing?: boolean;
+  isReadOnly: boolean;
   onOpenNewOvertime?: () => void;
   onEditOvertime?: (overtime: OvertimeRecord) => void;
   onInspectOvertime: (overtime: OvertimeRecord) => void;
@@ -93,12 +94,16 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
   overtimeUmpJakarta = DEFAULT_OVERTIME_UMP_JAKARTA,
   isLoading,
   isRefreshing = false,
+  isReadOnly,
   onOpenNewOvertime,
   onEditOvertime,
   onInspectOvertime,
   onAdjustApprovedOvertimes,
   onBulkOvertimeDecision,
 }) => {
+  const readOnlyTitle = isReadOnly
+    ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
+    : undefined;
   const userByEmail = useMemo(() => {
     const map = new Map<string, WhitelistUser>();
     users.forEach((u) => map.set(u.email.toLowerCase(), u));
@@ -973,7 +978,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                                     records: item.approvedOvertimes,
                                   })
                                 }
-                                className="inline-flex items-center gap-1.5 rounded-md border border-[#ef8423]/50 bg-[#fff7ed] px-3 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#ffedd5]"
+                                disabled={isReadOnly}
+                                title={readOnlyTitle}
+                                className="inline-flex items-center gap-1.5 rounded-md border border-[#ef8423]/50 bg-[#fff7ed] px-3 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#ffedd5] disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Pencil className="h-3 w-3" />
                                 Koreksi total jam
@@ -1075,7 +1082,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                                             records: item.approvedOvertimes,
                                           })
                                         }
-                                        className="inline-flex items-center gap-1 rounded-md border border-[#ef8423]/50 bg-[#fff7ed] px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#ffedd5] whitespace-nowrap"
+                                        disabled={isReadOnly}
+                                        title={readOnlyTitle}
+                                        className="inline-flex items-center gap-1 rounded-md border border-[#ef8423]/50 bg-[#fff7ed] px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#ffedd5] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
                                       >
                                         <Pencil className="h-3 w-3" />
                                         Koreksi jam
@@ -1126,7 +1135,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                       <button
                         type="button"
                         onClick={onOpenNewOvertime}
-                        className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318]"
+                        disabled={isReadOnly}
+                        title={readOnlyTitle}
+                        className="inline-flex items-center gap-2 rounded-md bg-[#ef8423] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <FilePlus2 className="h-3.5 w-3.5" />
                         <span>Ajukan Overtime Pertama</span>
@@ -1256,7 +1267,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onEditOvertime(overtime)}
-                                    className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] whitespace-nowrap"
+                                    disabled={isReadOnly}
+                                    title={readOnlyTitle}
+                                    className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     <Pencil className="h-3.5 w-3.5" />
                                     <span>Edit</span>
@@ -1508,7 +1521,9 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => onEditOvertime(overtime)}
-                                        className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] whitespace-nowrap"
+                                        disabled={isReadOnly}
+                                        title={readOnlyTitle}
+                                        className="inline-flex items-center gap-1 rounded border border-[#ef8423]/50 bg-[#fde7c2]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#9a4d0b] hover:bg-[#fde7c2] whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
                                       >
                                         <Pencil className="h-3.5 w-3.5" />
                                         <span>Edit</span>
@@ -1557,9 +1572,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         disabled={
                           selectedOvertimes.length === 0 ||
                           isBulkProcessing ||
-                          isRefreshing
+                          isRefreshing ||
+                          isReadOnly
                         }
-                        className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        title={readOnlyTitle}
+                        className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Tolak pilihan
                       </button>
@@ -1569,9 +1586,11 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                         disabled={
                           selectedOvertimes.length === 0 ||
                           isBulkProcessing ||
-                          isRefreshing
+                          isRefreshing ||
+                          isReadOnly
                         }
-                        className="rounded-md bg-[#16A34A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] disabled:opacity-50"
+                        title={readOnlyTitle}
+                        className="rounded-md bg-[#16A34A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#15803D] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Setujui pilihan
                       </button>
@@ -1608,6 +1627,8 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                   } ${selectedOvertimes.length} pengajuan`}
                 variant={bulkAction === 'APPROVED' ? 'success' : 'danger'}
                 isLoading={isBulkProcessing}
+                isConfirmDisabled={isReadOnly}
+                confirmTitle={readOnlyTitle}
                 onConfirm={handleConfirmBulkAction}
                 onCancel={() => setBulkAction(null)}
               >
@@ -1646,6 +1667,7 @@ export const OvertimeDashboard: React.FC<OvertimeDashboardProps> = ({
                 employeeName={recapAdjustment.employeeName}
                 records={recapAdjustment.records}
                 overtimeUmpJakarta={overtimeUmpJakarta}
+                isReadOnly={isReadOnly}
                 onClose={() => setRecapAdjustment(null)}
                 onSubmit={onAdjustApprovedOvertimes}
               />
