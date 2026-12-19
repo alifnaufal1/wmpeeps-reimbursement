@@ -39,16 +39,18 @@ const DEFAULT_CONFIG: AppConfig = {
     overtimeDriveFolderId: '',
     companyName: 'People Space',
     admin1Email: '',
-    admin1Name: 'Tim Finance',
+    admin1Name: 'Admin Finance',
     admin2Email: '',
-    admin2Name: 'Supervisor',
+    admin2Name: 'Admin HRGA',
     hrOvertimeEmail: '',
-    hrOvertimeName: 'HR Overtime',
+    hrOvertimeName: 'HR',
     appsScriptUrl: '',
     ownerEmail: 'reimbursement.wmpeeps@gmail.com',
     superAdminEmail: 'reimbursement.wmpeeps@gmail.com',
     overtimeUmpJakarta: DEFAULT_OVERTIME_UMP_JAKARTA,
     overtimePayPercent: DEFAULT_OVERTIME_PAY_PERCENT,
+    maintenanceMessage: 'Sistem sedang dalam pemeliharaan untuk pembaruan data. Untuk sementara semua pengguna hanya dapat melihat data dan tidak dapat membuat atau mengubah pengajuan.',
+    maintenanceMode: false,
 };
 
 function normalizeEmail(raw: unknown): string {
