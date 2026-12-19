@@ -1,17 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
-  Code2,
-  Copy,
-  Download,
+  CheckCircle2,
   ExternalLink,
+  HardDrive,
   Plus,
   Search,
   Share2,
   Trash2,
   UserPlus,
 } from 'lucide-react';
-import { parseDriveFolderId } from '../services/googleWorkspace';
+import { parseDriveFolderId } from '../services/driveApi';
 import {
   BRANCH_OPTIONS,
   JOB_LEVEL_OPTIONS,
@@ -24,7 +23,6 @@ import {
   UserRole,
   WhitelistUser,
 } from '../types/reimbursement';
-import { buildAppsScriptCode } from '../utils/appsScriptTemplate';
 import { computeOvertimeHourlyRate, formatRupiah } from '../utils/formatters';
 import { ConfirmModal } from './ConfirmModal';
 import { PaginationBar } from './PaginationBar';
@@ -35,7 +33,7 @@ interface AdminSettingsViewProps {
   config: AppConfig;
   users: WhitelistUser[];
   currentRole?: ResolvedSessionRole;
-  scriptUrl: string;
+  driveConfigured?: boolean;
   isSaving: boolean;
   isReadOnly: boolean;
   onSaveConfig: (nextConfig: AppConfig) => Promise<void>;
@@ -46,7 +44,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   config,
   users,
   currentRole = 'setup_owner',
-  scriptUrl,
+  driveConfigured = false,
   isSaving,
   isReadOnly,
   onSaveConfig,
@@ -55,9 +53,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const readOnlyTitle = isReadOnly
     ? 'Dinonaktifkan sementara selama pemeliharaan sistem'
     : undefined;
-  const [activeSubTab, setActiveSubTab] = useState<
-    'whitelist' | 'config' | 'appscript'
-  >('whitelist');
+  const [activeSubTab, setActiveSubTab] = useState<'whitelist' | 'config'>(
+    'whitelist'
+  );
 
   const canEditSuperAdmin =
     currentRole === 'super_admin' || currentRole === 'setup_owner';
@@ -79,7 +77,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const [overtimeDriveFolderId, setOvertimeDriveFolderId] = useState(
     config.overtimeDriveFolderId || ''
   );
-  const [appsScriptUrl, setAppsScriptUrl] = useState(config.appsScriptUrl || '');
   const [overtimeUmpJakarta, setOvertimeUmpJakarta] = useState(
     String(config.overtimeUmpJakarta ?? 5729876)
   );
@@ -116,7 +113,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setHrOvertimeName(config.hrOvertimeName || 'HR Overtime');
     setDriveFolderId(config.driveFolderId || '');
     setOvertimeDriveFolderId(config.overtimeDriveFolderId || '');
-    setAppsScriptUrl(config.appsScriptUrl || '');
     setOvertimeUmpJakarta(String(config.overtimeUmpJakarta ?? 5729876));
     setOvertimePayPercent(String(config.overtimePayPercent ?? 70));
   }, [config]);
@@ -125,27 +121,18 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setUserDrafts(users);
   }, [users]);
 
-  useEffect(() => {
-    if (!canEditSuperAdmin && activeSubTab === 'appscript') {
-      setActiveSubTab('whitelist');
-    }
-  }, [canEditSuperAdmin, activeSubTab]);
-
   const [confirmAction, setConfirmAction] = useState<
     null | { type: 'save_config' } | { type: 'save_users' }
   >(null);
-  const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-
-  const appsScriptCode = useMemo(() => buildAppsScriptCode(), []);
 
   const shareableAppUrl = useMemo(() => {
     if (typeof window === 'undefined') return '';
     const url = new URL(window.location.href);
     url.searchParams.delete('sheetId');
-    url.searchParams.set('scriptUrl', scriptUrl);
+    url.searchParams.delete('scriptUrl');
     return url.toString();
-  }, [scriptUrl]);
+  }, []);
 
   const supervisorSelectOptions = useMemo(
     () =>
@@ -237,8 +224,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
           rawActive === 'false' || rawActive === '0' || rawActive === 'nonaktif'
             ? false
             : rawActive === 'true' || rawActive === '1' || rawActive === 'aktif'
-            ? true
-            : prev?.active ?? true;
+              ? true
+              : prev?.active ?? true;
         const parsedSupervisor = (cols[8] || '').trim().toLowerCase();
 
         existingMap.set(email, {
@@ -283,7 +270,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     setBulkText('');
     setBulkSummary(
       importedCount > 0
-        ? `${importedCount} data karyawan ditambahkan ke draft. Klik "Simpan Perubahan ke Sheet" untuk menyimpan.`
+        ? `${importedCount} data karyawan ditambahkan ke draft. Klik "Simpan Perubahan ke Database" untuk menyimpan.`
         : 'Tidak ditemukan baris dengan format email yang valid.'
     );
   };
@@ -309,9 +296,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       prev.map((u) =>
         u.email === email
           ? {
-              ...u,
-              supervisorEmail: cleanSup === email.toLowerCase() ? '' : cleanSup,
-            }
+            ...u,
+            supervisorEmail: cleanSup === email.toLowerCase() ? '' : cleanSup,
+          }
           : u
       )
     );
@@ -331,8 +318,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         ...config,
         superAdminEmail: canEditSuperAdmin
           ? superAdminEmail.trim().toLowerCase() ||
-            config.superAdminEmail ||
-            'reimbursement.wmpeeps@gmail.com'
+          config.superAdminEmail ||
+          'reimbursement.wmpeeps@gmail.com'
           : config.superAdminEmail,
         admin1Name: admin1Name.trim() || 'Tim Finance',
         admin1Email: admin1Email.trim().toLowerCase(),
@@ -341,7 +328,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         hrOvertimeName: hrOvertimeName.trim() || 'HR Overtime',
         driveFolderId: parseDriveFolderId(driveFolderId),
         overtimeDriveFolderId: parseDriveFolderId(overtimeDriveFolderId),
-        appsScriptUrl: appsScriptUrl.trim(),
+        appsScriptUrl: '',
         overtimeUmpJakarta: Number(overtimeUmpJakarta) || 5729876,
         overtimePayPercent: Number.isFinite(Number(overtimePayPercent))
           ? Math.max(0, Number(overtimePayPercent))
@@ -351,24 +338,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       await onSaveUsers(userDrafts);
       setBulkSummary(null);
     }
-  };
-
-  const handleCopyCode = async () => {
-    await navigator.clipboard.writeText(appsScriptCode);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-  };
-
-  const handleDownloadCode = () => {
-    const blob = new Blob([appsScriptCode], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Kode.gs';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   };
 
   const handleCopyShareLink = async () => {
@@ -413,21 +382,13 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     <div className="space-y-5 sm:space-y-6">
       {/* Sub-navigation Tabs */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200 pb-4">
-        <SegmentedTabs<'whitelist' | 'config' | 'appscript'>
+        <SegmentedTabs<'whitelist' | 'config'>
           options={[
             {
               value: 'whitelist',
               label: `Data Karyawan & Whitelist (${userDrafts.length})`,
             },
             { value: 'config', label: 'Konfigurasi Admin & Drive' },
-            ...(canEditSuperAdmin
-              ? [
-                  {
-                    value: 'appscript' as const,
-                    label: 'Backend Apps Script (Kode.gs)',
-                  },
-                ]
-              : []),
           ]}
           value={activeSubTab}
           onChange={setActiveSubTab}
@@ -446,17 +407,19 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             ) : (
               <Share2 className="h-3.5 w-3.5" />
             )}
-            <span>{copiedLink ? 'Tautan Disalin' : 'Salin Link Undangan'}</span>
+            <span>{copiedLink ? 'Tautan Disalin' : 'Salin Link Aplikasi'}</span>
           </button>
-          <a
-            href={`https://docs.google.com/spreadsheets/d/${config.spreadsheetId}/edit`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-[#272422] hover:bg-slate-50 whitespace-nowrap"
-          >
-            <span>Buka Spreadsheet</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          {config.spreadsheetId && (
+            <a
+              href={`https://docs.google.com/spreadsheets/d/${config.spreadsheetId}/edit`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-[#272422] hover:bg-slate-50 whitespace-nowrap"
+            >
+              <span>Spreadsheet Lama</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
         </div>
       </div>
 
@@ -663,7 +626,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 px-4 sm:px-5 py-4">
               <div>
                 <h3 className="text-sm font-bold text-[#0a172e]">
-                  Data Karyawan Terdaftar (Tab Users)
+                  Data Karyawan Terdaftar (Database)
                 </h3>
                 <p className="text-xs text-slate-500">
                   Hanya email aktif yang diizinkan masuk. Setiap karyawan hanya dapat
@@ -691,8 +654,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                   {isSaving
                     ? 'Menyimpan...'
                     : hasUnsavedUserChanges
-                    ? 'Simpan Perubahan ke Sheet'
-                    : 'Tersinkron dengan Sheet'}
+                      ? 'Simpan Perubahan ke Database'
+                      : 'Tersinkron dengan Database'}
                 </button>
               </div>
             </div>
@@ -700,7 +663,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             {filteredUsers.length === 0 ? (
               <div className="px-5 py-8 text-center text-xs text-slate-500">
                 {userDrafts.length === 0
-                  ? 'Belum ada data karyawan. Tempel data HR di atas atau langsung ke tab Users di Google Spreadsheet.'
+                  ? 'Belum ada data karyawan. Tambahkan karyawan di form atas atau impor data dari Spreadsheet.'
                   : 'Tidak ada data karyawan yang cocok dengan kata kunci pencarian.'}
               </div>
             ) : (
@@ -736,11 +699,10 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleToggleActive(u.email)}
-                            className={`shrink-0 rounded border px-2 py-1 text-[11px] font-semibold ${
-                              u.active
-                                ? 'border-emerald-200 bg-emerald-50 text-[#16A34A]'
-                                : 'border-slate-200 bg-slate-50 text-slate-500'
-                            }`}
+                            className={`shrink-0 rounded border px-2 py-1 text-[11px] font-semibold ${u.active
+                              ? 'border-emerald-200 bg-emerald-50 text-[#16A34A]'
+                              : 'border-slate-200 bg-slate-50 text-slate-500'
+                              }`}
                           >
                             {u.active ? 'Aktif' : 'Nonaktif'}
                           </button>
@@ -908,9 +870,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleToggleActive(u.email)}
-                              className={`text-xs font-semibold hover:underline ${
-                                u.active ? 'text-[#16A34A]' : 'text-slate-400'
-                              }`}
+                              className={`text-xs font-semibold hover:underline ${u.active ? 'text-[#16A34A]' : 'text-slate-400'
+                                }`}
                             >
                               {u.active ? 'Aktif' : 'Nonaktif'}
                             </button>
@@ -1077,17 +1038,31 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-[#0a172e] mb-1">
-                URL Web App Google Apps Script (Opsional)
-              </label>
-              <input
-                type="url"
-                value={appsScriptUrl}
-                onChange={(e) => setAppsScriptUrl(e.target.value)}
-                placeholder="https://script.google.com/macros/s/.../exec"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:border-[#ef8423] focus:outline-none"
-              />
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#0a172e]">
+                  <HardDrive className="h-4 w-4 text-[#033367]" />
+                  <span>Status Integrasi Google Drive API v3 (Server Backend)</span>
+                </div>
+                {driveConfigured ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Aktif</span>
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-[#d97318]">
+                    Belum Dikonfigurasi
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Unggah &amp; pratinjau file bukti PDF/gambar ke Google Drive{' '}
+                <span className="font-semibold">reimbursement.wmpeeps@gmail.com</span>{' '}
+                dijalankan langsung melalui backend Express (<span className="font-mono">/api/drive/*</span>) menggunakan variabel environment server{' '}
+                <span className="font-mono">GOOGLE_DRIVE_CLIENT_ID</span>,{' '}
+                <span className="font-mono">GOOGLE_DRIVE_CLIENT_SECRET</span>, dan{' '}
+                <span className="font-mono">GOOGLE_DRIVE_REFRESH_TOKEN</span>.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
@@ -1124,11 +1099,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
           </div>
 
           <div className="rounded-md bg-[#fde7c2] px-4 py-3 text-xs text-[#272422] leading-relaxed">
-            Karyawan <strong>tidak perlu</strong> diberi akses buka file Google
-            Spreadsheet maupun Folder Drive—seluruh akses dan isolasi data dijaga oleh{' '}
-            <span className="font-mono">Kode.gs</span>. Pastikan juga OAuth Consent
-            Screen project di Google Cloud Console sudah diklik{' '}
-            <strong>Publish App</strong> agar seluruh akun Gmail karyawan dapat masuk.
+            Seluruh data transaksi disimpan dan diisolasi otomatis di database{' '}
+            <strong>Supabase PostgreSQL (Row Level Security)</strong> sesuai role akun.
+            Karyawan <strong>tidak perlu</strong> diberi akses langsung ke Folder Google Drive{' '}
+            <span className="font-semibold">reimbursement.wmpeeps@gmail.com</span> karena
+            unggah dan pratinjau file diteruskan secara aman melalui backend API{' '}
+            <span className="font-mono">/api/drive/*</span>.
           </div>
 
           <div className="flex justify-end">
@@ -1139,57 +1115,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               title={readOnlyTitle}
               className="w-full sm:w-auto rounded-md bg-[#ef8423] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSaving ? 'Menyimpan...' : 'Simpan Konfigurasi ke Sheet'}
+              {isSaving ? 'Menyimpan...' : 'Simpan Konfigurasi ke Database'}
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Apps Script Kode.gs (hanya Super Admin) */}
-      {canEditSuperAdmin && activeSubTab === 'appscript' && (
-        <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-200 px-4 sm:px-5 py-4">
-            <div className="flex items-start sm:items-center gap-2.5">
-              <Code2 className="h-5 w-5 shrink-0 text-[#033367] mt-0.5 sm:mt-0" />
-              <div>
-                <h3 className="text-sm font-bold text-[#0a172e]">
-                  Backend Google Apps Script (Kode.gs)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Verifikasi token Google, pembacaan 6 kolom HR di tab Users, isolasi
-                  riwayat per karyawan, notifikasi email ke {admin1Name} & {admin2Name}.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#033367] hover:bg-slate-50 whitespace-nowrap"
-              >
-                {copiedCode ? (
-                  <Check className="h-3.5 w-3.5 text-[#16A34A]" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-                <span>{copiedCode ? 'Kode Disalin' : 'Salin Kode.gs'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleDownloadCode}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#033367] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0a172e] whitespace-nowrap"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Unduh Kode.gs</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-[#0a172e] p-3.5 sm:p-5 overflow-x-auto">
-            <pre className="font-mono text-[11px] sm:text-xs leading-relaxed text-slate-100">
-              <code>{appsScriptCode}</code>
-            </pre>
           </div>
         </div>
       )}
@@ -1203,26 +1130,26 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
         }
         description={
           confirmAction?.type === 'save_config'
-            ? 'Perubahan email Finance, Admin 2, dan ID Folder Drive akan ditulis ke tab Config di Google Spreadsheet.'
-            : `Sebanyak ${userDrafts.length} data karyawan akan disimpan ke tab Users di Google Spreadsheet.`
+            ? 'Perubahan email Finance, Admin HRGA, basis UMP, dan ID Folder Drive akan disimpan ke database Supabase.'
+            : `Sebanyak ${userDrafts.length} data karyawan akan disimpan ke database Supabase.`
         }
         details={
           confirmAction?.type === 'save_config'
             ? [
-                ...(canEditSuperAdmin
-                  ? [
-                      {
-                        label: 'Super Admin',
-                        value: superAdminEmail || 'reimbursement.wmpeeps@gmail.com',
-                      },
-                    ]
-                  : []),
-                { label: `Finance (${admin1Name})`, value: admin1Email || '(kosong)' },
-                { label: `Admin 2 (${admin2Name})`, value: admin2Email || '(kosong)' },
-              ]
+              ...(canEditSuperAdmin
+                ? [
+                  {
+                    label: 'Super Admin',
+                    value: superAdminEmail || 'reimbursement.wmpeeps@gmail.com',
+                  },
+                ]
+                : []),
+              { label: `Finance (${admin1Name})`, value: admin1Email || '(kosong)' },
+              { label: `Admin 2 (${admin2Name})`, value: admin2Email || '(kosong)' },
+            ]
             : [{ label: 'Total Karyawan Terdaftar', value: `${userDrafts.length} akun` }]
         }
-        confirmLabel="Ya, Simpan ke Spreadsheet"
+        confirmLabel="Ya, Simpan ke Database"
         isLoading={isSaving}
         isConfirmDisabled={isReadOnly}
         confirmTitle={readOnlyTitle}

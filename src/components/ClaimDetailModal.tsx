@@ -7,8 +7,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { fetchReceiptPreview } from '../services/googleWorkspace';
-import { getVerifiedIdToken } from '../services/firebaseAuth';
+import { fetchReceiptPreview } from '../services/driveApi';
+import { getVerifiedAccessToken } from '../services/supabaseAuth';
 import {
   ReimbursementClaim,
   ResolvedSessionRole,
@@ -22,7 +22,6 @@ import { AdminApprovalCell, OverallStatusText } from './StatusText';
 interface ClaimDetailModalProps {
   claim: ReimbursementClaim | null;
   employeeProfile?: WhitelistUser | null;
-  scriptUrl: string;
   role: ResolvedSessionRole;
   admin1Name: string;
   admin2Name: string;
@@ -40,7 +39,6 @@ interface ClaimDetailModalProps {
 export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
   claim,
   employeeProfile,
-  scriptUrl,
   role,
   admin1Name,
   admin2Name,
@@ -71,7 +69,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
     setNoteError(null);
     setPendingDecision(null);
 
-    if (!claim?.id || !scriptUrl) {
+    if (!claim?.id || (!claim.receiptFileId && !claim.receiptUrl)) {
       setPreviewUrl(null);
       return;
     }
@@ -82,7 +80,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
     const loadPreview = async () => {
       const isImage = claim.receiptMime.startsWith('image/');
       const isPdf = claim.receiptMime === 'application/pdf';
-      if (!isImage && !isPdf) {
+      if ((!isImage && !isPdf) || !claim.receiptFileId) {
         setPreviewUrl(null);
         return;
       }
@@ -90,8 +88,8 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
       setPreviewLoading(true);
       setPreviewError(null);
       try {
-        const idToken = await getVerifiedIdToken();
-        const res = await fetchReceiptPreview(scriptUrl, idToken, claim.id);
+        const accessToken = await getVerifiedAccessToken();
+        const res = await fetchReceiptPreview(accessToken, claim);
         if (!revoked) {
           if (!res.externalOnly && res.objectUrl) {
             objectUrl = res.objectUrl;
@@ -119,7 +117,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
       revoked = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [claim, scriptUrl]);
+  }, [claim]);
 
   if (!claim) return null;
 
@@ -128,8 +126,8 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
   const activeAdminSlot: 'admin_1' | 'admin_2' | null = canActAsAdmin1
     ? 'admin_1'
     : canActAsAdmin2
-    ? 'admin_2'
-    : null;
+      ? 'admin_2'
+      : null;
 
   const activeAdminName =
     activeAdminSlot === 'admin_1'
@@ -142,8 +140,8 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
     activeAdminSlot === 'admin_1'
       ? claim.statusAdmin1
       : activeAdminSlot === 'admin_2'
-      ? claim.statusAdmin2
-      : null;
+        ? claim.statusAdmin2
+        : null;
 
   const handleTriggerApprove = () => {
     setRejectMode(false);
@@ -192,7 +190,6 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
       await downloadClaimPdf({
         claim,
         employeeProfile: employeeProfile || null,
-        scriptUrl,
       });
     } catch (error) {
       setPdfDownloadError(
@@ -305,8 +302,8 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                   <span className="font-mono font-semibold text-[#0a172e] tabular-nums text-right">
                     {claim.bankName || claim.bankAccountNumber
                       ? [claim.bankName, claim.bankAccountNumber]
-                          .filter(Boolean)
-                          .join(' · ')
+                        .filter(Boolean)
+                        .join(' · ')
                       : '—'}
                   </span>
                 </div>
@@ -390,7 +387,7 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
                     )}
 
                   {activeAdminSlot === 'admin_2' &&
-                  isFinalizedByAdmin1 ? (
+                    isFinalizedByAdmin1 ? (
                     <div className="rounded-md bg-[#fde7c2] px-3.5 py-2.5 text-xs text-[#272422] leading-relaxed">
                       Sudah diputuskan oleh Admin Finance (<strong>{claim.overallStatus}</strong>).
                     </div>
@@ -564,8 +561,8 @@ export const ClaimDetailModal: React.FC<ClaimDetailModalProps> = ({
               ? `Anda akan menyetujui klaim ini sebagai Admin Finance. Status klaim langsung menjadi Disetujui tanpa perlu menunggu Admin HRGA.`
               : `Anda akan menandai klaim ini disetujui oleh Admin HRGA. Status akhir tetap menunggu keputusan Admin Finance.`
             : activeAdminSlot === 'admin_1'
-            ? `Anda akan menolak klaim ini sebagai Admin Finance. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
-            : `Anda akan menandai penolakan sebagai Admin HRGA. Status akhir tetap menunggu keputusan Admin Finance.`
+              ? `Anda akan menolak klaim ini sebagai Admin Finance. Klaim yang ditolak tidak dapat direvisi dan tetap tercatat di riwayat karyawan.`
+              : `Anda akan menandai penolakan sebagai Admin HRGA. Status akhir tetap menunggu keputusan Admin Finance.`
         }
         details={[
           { label: 'ID Klaim', value: claim.id },

@@ -56,10 +56,11 @@ export const LegalView: React.FC<LegalViewProps> = ({ page }) => {
                 untuk memverifikasi hak akses Anda terhadap daftar pengguna perusahaan.
               </p>
               <p>
-                <strong>Penyimpanan & Isolasi Data:</strong> Seluruh data pengajuan
-                dan bukti pengeluaran disimpan di Google Spreadsheet dan Google Drive
-                milik internal perusahaan melalui Google Apps Script. Setiap karyawan
-                hanya dapat mengakses riwayat pengajuan miliknya sendiri.
+                <strong>Penyimpanan &amp; Isolasi Data:</strong> Seluruh data pengajuan
+                disimpan di database terenkripsi (Supabase PostgreSQL dengan Row-Level
+                Security) dan file bukti pengeluaran disimpan di Google Drive milik
+                internal perusahaan melalui backend server resmi. Setiap karyawan hanya
+                dapat mengakses riwayat pengajuan miliknya sendiri.
               </p>
               <p>
                 <strong>Keamanan:</strong> Aplikasi tidak menjual, membagikan, atau

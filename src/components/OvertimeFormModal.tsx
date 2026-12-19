@@ -10,6 +10,10 @@ import {
   formatDurationId,
   formatHoursDecimal,
 } from '../utils/formatters';
+import {
+  formatFileSizeLabel,
+  prepareUploadFile,
+} from '../utils/fileCompression';
 import { ConfirmModal } from './ConfirmModal';
 
 interface OvertimeFormModalProps {
@@ -48,6 +52,8 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [reason, setReason] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [fileSizeHint, setFileSizeHint] = useState<string | null>(null);
+  const [isCompressingFile, setIsCompressingFile] = useState(false);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -64,11 +70,13 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
     );
     setBankAccountNumber(
       editingOvertime?.bankAccountNumber ||
-        currentUserProfile?.bankAccountNumber ||
-        ''
+      currentUserProfile?.bankAccountNumber ||
+      ''
     );
     setReason(editingOvertime?.reason || '');
     setFile(null);
+    setFileSizeHint(null);
+    setIsCompressingFile(false);
     setLocalPreviewUrl(null);
     setFormError(null);
     setConfirmOpen(false);
@@ -104,25 +112,42 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
     hasOvertimeApprover ||
     Boolean(
       editingOvertime?.supervisorEmail &&
-        editingOvertime.supervisorEmail.toLowerCase() !==
-          (currentUserProfile?.email || '').toLowerCase()
+      editingOvertime.supervisorEmail.toLowerCase() !==
+      (currentUserProfile?.email || '').toLowerCase()
     ) ||
     Boolean(
       supervisorEmail &&
-        supervisorEmail.toLowerCase() !==
-          (currentUserProfile?.email || '').toLowerCase()
+      supervisorEmail.toLowerCase() !==
+      (currentUserProfile?.email || '').toLowerCase()
     );
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0] || null;
+    e.target.value = '';
     if (!selected) return;
-    const maxBytes = 8 * 1024 * 1024;
-    if (selected.size > maxBytes) {
-      setFormError('Ukuran file bukti maksimal 8 MB.');
-      return;
-    }
+
     setFormError(null);
-    setFile(selected);
+    setFileSizeHint(null);
+    setIsCompressingFile(true);
+    try {
+      const prepared = await prepareUploadFile(selected);
+      setFile(prepared.file);
+      setFileSizeHint(
+        prepared.compressed
+          ? `Dikompres otomatis: ${formatFileSizeLabel(prepared.originalSize)} → ${formatFileSizeLabel(prepared.finalSize)}`
+          : formatFileSizeLabel(prepared.finalSize)
+      );
+    } catch (err) {
+      setFile(null);
+      setFileSizeHint(null);
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses file bukti overtime.'
+      );
+    } finally {
+      setIsCompressingFile(false);
+    }
   };
 
   const handleValidateAndAskConfirm = (e: React.FormEvent) => {
@@ -275,11 +300,10 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
                   required
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
-                  className={`w-full rounded-md border px-3 py-2 font-mono text-sm tabular-nums focus:outline-none ${
-                    duration.isInvalidRange
-                      ? 'border-[#DC2626] bg-red-50/40 text-[#DC2626] focus:border-[#DC2626]'
-                      : 'border-slate-300 text-[#0a172e] focus:border-[#ef8423]'
-                  }`}
+                  className={`w-full rounded-md border px-3 py-2 font-mono text-sm tabular-nums focus:outline-none ${duration.isInvalidRange
+                    ? 'border-[#DC2626] bg-red-50/40 text-[#DC2626] focus:border-[#DC2626]'
+                    : 'border-slate-300 text-[#0a172e] focus:border-[#ef8423]'
+                    }`}
                 />
               </div>
             </div>
@@ -291,19 +315,17 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
             )}
 
             <div
-              className={`rounded-md border px-4 py-3 flex items-center justify-between gap-3 ${
-                duration.isInvalidRange
-                  ? 'border-red-200 bg-red-50'
-                  : duration.minutes > 0
+              className={`rounded-md border px-4 py-3 flex items-center justify-between gap-3 ${duration.isInvalidRange
+                ? 'border-red-200 bg-red-50'
+                : duration.minutes > 0
                   ? 'border-[#ef8423]/40 bg-[#fde7c2]/70'
                   : 'border-slate-200 bg-slate-50'
-              }`}
+                }`}
             >
               <div className="flex items-center gap-2 text-xs text-[#272422]">
                 <Clock
-                  className={`h-4 w-4 shrink-0 ${
-                    duration.isInvalidRange ? 'text-[#DC2626]' : 'text-[#ef8423]'
-                  }`}
+                  className={`h-4 w-4 shrink-0 ${duration.isInvalidRange ? 'text-[#DC2626]' : 'text-[#ef8423]'
+                    }`}
                 />
                 <span>
                   {duration.isInvalidRange
@@ -312,9 +334,8 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
                 </span>
               </div>
               <span
-                className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${
-                  duration.isInvalidRange ? 'text-[#DC2626]' : 'text-[#0a172e]'
-                }`}
+                className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${duration.isInvalidRange ? 'text-[#DC2626]' : 'text-[#0a172e]'
+                  }`}
               >
                 {duration.minutes > 0
                   ? `${formatDurationId(duration.minutes)} · ${formatHoursDecimal(duration.minutes)}`
@@ -388,19 +409,29 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
                   {file
                     ? file.name
                     : editingOvertime
-                    ? `Ganti bukti (saat ini: ${editingOvertime.evidenceName || 'tidak ada lampiran'})`
-                    : 'Pilih screenshot chat izin atasan atau bukti kerja (opsional)'}
+                      ? `Ganti bukti (saat ini: ${editingOvertime.evidenceName || 'tidak ada lampiran'})`
+                      : 'Pilih screenshot chat izin atasan atau bukti kerja (opsional)'}
                 </span>
                 <span className="text-[11px] text-slate-500 mt-1">
-                  JPG, PNG, WebP, PDF, atau DOC/DOCX — Opsional (Maks. 8 MB)
+                  JPG, PNG, WebP, GIF, atau PDF — Opsional, Maks. 4,5 MB (gambar &gt; 4,2 MB otomatis dikompres)
                 </span>
                 <input
                   type="file"
-                  accept="image/*,.pdf,.doc,.docx"
-                  onChange={handleFileChange}
+                  accept="image/jpeg,image/png,image/webp,image/gif,.pdf"
+                  onChange={(e) => {
+                    void handleFileChange(e);
+                  }}
+                  disabled={isCompressingFile || isSubmitting}
                   className="sr-only"
                 />
               </label>
+
+              {isCompressingFile && (
+                <div className="mt-3 flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-[#033367]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span>Mengompres gambar agar sesuai batas maksimal 4,5 MB...</span>
+                </div>
+              )}
 
               {file && (
                 <div className="mt-3 flex items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2">
@@ -410,13 +441,21 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
                     ) : (
                       <FileText className="h-4 w-4 shrink-0 text-[#ef8423]" />
                     )}
-                    <span className="truncate text-xs font-medium text-[#272422]">
-                      {file.name}
-                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-[#272422]">
+                        {file.name}
+                      </p>
+                      {fileSizeHint && (
+                        <p className="text-[11px] text-slate-500">{fileSizeHint}</p>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setFile(null)}
+                    onClick={() => {
+                      setFile(null);
+                      setFileSizeHint(null);
+                    }}
                     className="text-xs font-medium text-[#DC2626] hover:underline shrink-0 ml-3"
                   >
                     Hapus
@@ -439,7 +478,7 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={isSubmitting}
+                disabled={isSubmitting || isCompressingFile}
                 className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-4 py-2.5 sm:py-2 text-xs font-semibold text-[#272422] hover:bg-slate-50 whitespace-nowrap"
               >
                 Batal
@@ -447,21 +486,28 @@ export const OvertimeFormModal: React.FC<OvertimeFormModalProps> = ({
               <button
                 type="submit"
                 disabled={
+
                   isSubmitting ||
+
+                  isCompressingFile ||
                   duration.isInvalidRange ||
+
                   !hasSupervisor ||
                   isReadOnly
                 }
-                title={readOnlyTitle}
+                title={readOnlyTitle
+                }
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-[#ef8423] px-5 py-2.5 sm:py-2 text-xs font-semibold text-white hover:bg-[#d97318] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
               >
-                {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {(isSubmitting || isCompressingFile) && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
                 <span>
                   {isSubmitting
                     ? 'Menyimpan...'
                     : editingOvertime
-                    ? 'Simpan Perubahan'
-                    : 'Kirim Overtime'}
+                      ? 'Simpan Perubahan'
+                      : 'Kirim Overtime'}
                 </span>
               </button>
             </div>

@@ -1,10 +1,10 @@
 import { jsPDF } from 'jspdf';
 import { PDFDocument } from 'pdf-lib';
-import { getVerifiedIdToken } from '../services/firebaseAuth';
 import {
   fetchOvertimeEvidencePreview,
   fetchReceiptPreview,
-} from '../services/googleWorkspace';
+} from '../services/driveApi';
+import { getVerifiedAccessToken } from '../services/supabaseAuth';
 import {
   OvertimeRecord,
   ReimbursementClaim,
@@ -25,7 +25,6 @@ import {
 interface DownloadClaimPdfOptions {
   claim: ReimbursementClaim;
   employeeProfile?: WhitelistUser | null;
-  scriptUrl?: string;
 }
 
 interface DownloadOvertimePdfOptions {
@@ -34,7 +33,6 @@ interface DownloadOvertimePdfOptions {
   supervisorName?: string;
   hrName: string;
   overtimeUmpJakarta?: number;
-  scriptUrl?: string;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -121,7 +119,6 @@ function overtimeStatusColor(
 export async function downloadClaimPdf({
   claim,
   employeeProfile,
-  scriptUrl,
 }: DownloadClaimPdfOptions): Promise<void> {
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -388,11 +385,11 @@ export async function downloadClaimPdf({
     y += 6;
   }
 
-  // Embed image receipt preview if image & scriptUrl available
-  if (scriptUrl && claim.receiptMime.startsWith('image/')) {
+  // Embed image receipt preview if available via backend Drive API
+  if (claim.receiptFileId && claim.receiptMime.startsWith('image/')) {
     try {
-      const idToken = await getVerifiedIdToken();
-      const preview = await fetchReceiptPreview(scriptUrl, idToken, claim.id);
+      const accessToken = await getVerifiedAccessToken();
+      const preview = await fetchReceiptPreview(accessToken, claim);
       if (!preview.externalOnly && preview.objectUrl) {
         try {
           const resp = await fetch(preview.objectUrl);
@@ -434,14 +431,14 @@ export async function downloadClaimPdf({
 
   let receiptPdf: PDFDocument | null = null;
   if (claim.receiptMime === 'application/pdf') {
-    if (!scriptUrl) {
+    if (!claim.receiptFileId) {
       throw new Error(
-        'Lampiran PDF tidak dapat digabungkan karena URL Apps Script belum tersedia.'
+        'Lampiran PDF tidak dapat digabungkan karena ID file Drive tidak tersedia.'
       );
     }
 
-    const idToken = await getVerifiedIdToken();
-    const preview = await fetchReceiptPreview(scriptUrl, idToken, claim.id);
+    const accessToken = await getVerifiedAccessToken();
+    const preview = await fetchReceiptPreview(accessToken, claim);
     if (preview.externalOnly || !preview.objectUrl) {
       throw new Error(
         'Lampiran PDF tidak dapat dimuat untuk digabungkan. Silakan akses lampiran melalui tautan bukti.'
@@ -508,7 +505,6 @@ export async function downloadOvertimePdf({
   supervisorName,
   hrName,
   overtimeUmpJakarta,
-  scriptUrl,
 }: DownloadOvertimePdfOptions): Promise<void> {
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -628,11 +624,11 @@ export async function downloadOvertimePdf({
     ['Jam Mulai - Selesai', `${overtime.startTime} - ${overtime.endTime}`],
     ...(hasAdjustedHours
       ? [
-          [
-            'Durasi Diajukan',
-            `${formatOvertimeDuration(overtime.requestedDurationHours ?? overtime.durationHours)} (${formatHoursCompact(overtime.requestedDurationHours ?? overtime.durationHours)})`,
-          ] as [string, string],
-        ]
+        [
+          'Durasi Diajukan',
+          `${formatOvertimeDuration(overtime.requestedDurationHours ?? overtime.durationHours)} (${formatHoursCompact(overtime.requestedDurationHours ?? overtime.durationHours)})`,
+        ] as [string, string],
+      ]
       : []),
     [
       hasAdjustedHours ? 'Durasi Disetujui' : 'Durasi',
@@ -801,14 +797,10 @@ export async function downloadOvertimePdf({
     y += 6;
   }
 
-  if (scriptUrl && overtime.evidenceMime.startsWith('image/')) {
+  if (overtime.evidenceFileId && overtime.evidenceMime.startsWith('image/')) {
     try {
-      const idToken = await getVerifiedIdToken();
-      const preview = await fetchOvertimeEvidencePreview(
-        scriptUrl,
-        idToken,
-        overtime.id
-      );
+      const accessToken = await getVerifiedAccessToken();
+      const preview = await fetchOvertimeEvidencePreview(accessToken, overtime);
       if (!preview.externalOnly && preview.objectUrl) {
         try {
           const resp = await fetch(preview.objectUrl);
@@ -850,18 +842,14 @@ export async function downloadOvertimePdf({
 
   let evidencePdf: PDFDocument | null = null;
   if (overtime.evidenceMime === 'application/pdf') {
-    if (!scriptUrl) {
+    if (!overtime.evidenceFileId) {
       throw new Error(
-        'Lampiran PDF overtime tidak dapat digabungkan karena URL Apps Script belum tersedia.'
+        'Lampiran PDF overtime tidak dapat digabungkan karena ID file Drive tidak tersedia.'
       );
     }
 
-    const idToken = await getVerifiedIdToken();
-    const preview = await fetchOvertimeEvidencePreview(
-      scriptUrl,
-      idToken,
-      overtime.id
-    );
+    const accessToken = await getVerifiedAccessToken();
+    const preview = await fetchOvertimeEvidencePreview(accessToken, overtime);
     if (preview.externalOnly || !preview.objectUrl) {
       throw new Error(
         'Lampiran PDF overtime tidak dapat dimuat untuk digabungkan. Silakan akses lampiran melalui tautan bukti.'
