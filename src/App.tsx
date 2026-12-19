@@ -116,6 +116,7 @@ function MainApp() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const isReadOnly = Boolean(bundle?.config?.maintenanceMode);
+  console.log('isReadOnly', isReadOnly, bundle?.config?.maintenanceMode);
   const maintenanceMessage =
     bundle?.config?.maintenanceMessage?.trim() ||
     'Sistem sedang dalam pemeliharaan untuk pembaruan data. Untuk sementara semua pengguna hanya dapat melihat data dan tidak dapat membuat atau mengubah pengajuan.';
