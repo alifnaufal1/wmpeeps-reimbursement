@@ -901,8 +901,8 @@ function MainApp() {
         <aside
           className={`${isMobileMenuOpen
 <<<<<<< HEAD
-              ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
-              : 'hidden'
+            ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
+            : 'hidden'
 =======
             ? 'fixed inset-y-0 left-0 z-50 flex w-[320px] shadow-2xl'
             : 'hidden'
